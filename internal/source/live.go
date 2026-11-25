@@ -97,7 +97,7 @@ func LoadLive(ctx context.Context, c *Clients, inv *inventory.Inventory, opts Li
 		inv.ServerVersion = strings.TrimPrefix(v.GitVersion, "v")
 	}
 	// Partial discovery failures (a broken aggregated API) must not stop us.
-	lists, err := c.Discovery.ServerPreferredResources()
+	lists, err := discovery.ServerPreferredResources(c.Discovery)
 	if err != nil && len(lists) == 0 {
 		return fmt.Errorf("API discovery failed: %w", err)
 	}

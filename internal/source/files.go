@@ -126,6 +126,10 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 	for _, d := range docs {
 		o := model.NewObject(d.raw, d.src)
 		if o == nil {
+			// A kind but no usable name: usually an unquoted YAML 1.1
+			// boolean (name: no) or a template that did not render.
+			inv.Warnings = append(inv.Warnings, fmt.Sprintf("skipped %s:%d: %v has no metadata.name string",
+				d.src.File, d.src.Line, d.raw["kind"]))
 			continue
 		}
 		namespaced, known := model.Namespaced(o.GK())
