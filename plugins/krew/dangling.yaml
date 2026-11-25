@@ -1,0 +1,42 @@
+# Krew plugin manifest for a released version, for local testing with
+#   kubectl krew install --manifest=plugins/krew/dangling.yaml --archive=<archive>
+# Releases regenerate this from .krew.yaml; the sha256 values below are
+# placeholders until the first release.
+apiVersion: krew.googlecontainertools.github.com/v1alpha2
+kind: Plugin
+metadata:
+  name: dangling
+spec:
+  version: v0.1.0
+  homepage: https://github.com/mrthankyou/kubectl-dangling
+  shortDescription: Find selectors and references that point to nothing
+  description: |
+    Finds label selectors and name references that resolve to nothing: a
+    Service selector with a typo, a Pod mounting a missing Secret, a Calico
+    BGPPeer selecting nodes by a label the next Kubernetes version removes.
+    Works against a live cluster (read-only) or on manifests in CI, and
+    reports as a table, JSON or SARIF.
+  caveats: |
+    Needs get/list on the resources it checks. A minimal ClusterRole is
+    included in the release archive (deploy/clusterrole.yaml).
+  platforms:
+    - selector: { matchLabels: { os: linux, arch: amd64 } }
+      uri: https://github.com/mrthankyou/kubectl-dangling/releases/download/v0.1.0/kubectl-dangling_linux_amd64.tar.gz
+      sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      bin: kubectl-dangling
+    - selector: { matchLabels: { os: linux, arch: arm64 } }
+      uri: https://github.com/mrthankyou/kubectl-dangling/releases/download/v0.1.0/kubectl-dangling_linux_arm64.tar.gz
+      sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      bin: kubectl-dangling
+    - selector: { matchLabels: { os: darwin, arch: amd64 } }
+      uri: https://github.com/mrthankyou/kubectl-dangling/releases/download/v0.1.0/kubectl-dangling_darwin_amd64.tar.gz
+      sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      bin: kubectl-dangling
+    - selector: { matchLabels: { os: darwin, arch: arm64 } }
+      uri: https://github.com/mrthankyou/kubectl-dangling/releases/download/v0.1.0/kubectl-dangling_darwin_arm64.tar.gz
+      sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      bin: kubectl-dangling
+    - selector: { matchLabels: { os: windows, arch: amd64 } }
+      uri: https://github.com/mrthankyou/kubectl-dangling/releases/download/v0.1.0/kubectl-dangling_windows_amd64.zip
+      sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      bin: kubectl-dangling.exe

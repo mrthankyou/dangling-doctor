@@ -301,7 +301,7 @@ func (o *options) check(ctx context.Context) error {
 				return err
 			}
 			err = source.LoadSnapshot(inv, f)
-			f.Close()
+			_ = f.Close() // read-only file
 			if err != nil {
 				return fmt.Errorf("%s: %w", o.snapshot, err)
 			}
@@ -359,7 +359,7 @@ func (o *options) check(ctx context.Context) error {
 	for _, r := range rs {
 		refs = append(refs, r.Extract(inv)...)
 	}
-	refs = o.scope(refs, offline)
+	refs = o.scope(refs)
 
 	// Resolve, suppress, report.
 	findings := resolve.Resolve(inv, refs, ropts)
@@ -401,7 +401,7 @@ func (o *options) check(ctx context.Context) error {
 // Live (and snapshot-only) runs honour -n. When manifests are checked
 // against a snapshot, only the manifests are reported on: the snapshot is
 // there to resolve against, not to be audited.
-func (o *options) scope(refs []model.Reference, offline bool) []model.Reference {
+func (o *options) scope(refs []model.Reference) []model.Reference {
 	manifests := len(o.files) > 0
 	keep := func(r model.Reference) bool {
 		switch {
@@ -433,6 +433,6 @@ func (o *options) loadIgnoreFile() (*suppress.Set, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only file
 	return suppress.Parse(f, path)
 }

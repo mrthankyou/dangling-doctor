@@ -10,8 +10,9 @@ import (
 func TestParseVersion(t *testing.T) {
 	good := map[string]Version{
 		"1.24": {1, 24}, "v1.24": {1, 24}, "1.24.3": {1, 24}, "v1.24.3+k3s1": {1, 24},
-		" 1.9 ": {1, 9}, "1.31+": {1, 31}, "1.27-gke.100": {1, 27}, "2.0": {2, 0},
+		"1.9": {1, 9}, "1.31+": {1, 31}, "1.27-gke.100": {1, 27}, "2.0": {2, 0},
 	}
+	good["\t1.9 \n"] = Version{1, 9} // surrounding whitespace is ignored
 	for in, want := range good {
 		got, err := ParseVersion(in)
 		if err != nil || got != want {

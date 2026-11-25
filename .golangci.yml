@@ -1,0 +1,21 @@
+version: "2"
+linters:
+  enable:
+    - errorlint
+    - gocritic
+    - misspell
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      # Report output goes to stdout; a failed write there is not actionable
+      # per line, and tabwriter.Flush / the final write return the error.
+      exclude-functions: [fmt.Fprint, fmt.Fprintf, fmt.Fprintln]
+    gocritic:
+      disabled-checks: [ifElseChain, singleCaseSwitch]
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [unparam, errcheck]
+formatters:
+  enable: [gofmt, goimports]

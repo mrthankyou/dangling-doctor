@@ -1,0 +1,29 @@
+# Template used by krew-release-bot to open a PR against krew-index.
+apiVersion: krew.googlecontainertools.github.com/v1alpha2
+kind: Plugin
+metadata:
+  name: dangling
+spec:
+  version: {{ .TagName }}
+  homepage: https://github.com/mrthankyou/kubectl-dangling
+  shortDescription: Find selectors and references that point to nothing
+  description: |
+    Finds label selectors and name references that resolve to nothing: a
+    Service selector with a typo, a Pod mounting a missing Secret, a Calico
+    BGPPeer selecting nodes by a label the next Kubernetes version removes.
+    Works against a live cluster (read-only) or on manifests in CI, and
+    reports as a table, JSON or SARIF.
+  caveats: |
+    Needs get/list on the resources it checks. A minimal ClusterRole is
+    included in the release archive (deploy/clusterrole.yaml).
+  platforms:
+{{- range $os := list "linux" "darwin" }}{{ range $arch := list "amd64" "arm64" }}
+    - selector:
+        matchLabels: { os: {{ $os }}, arch: {{ $arch }} }
+      {{ addURIAndSha "https://github.com/mrthankyou/kubectl-dangling/releases/download/{{ .TagName }}/kubectl-dangling_{{ $os }}_{{ $arch }}.tar.gz" .TagName }}
+      bin: kubectl-dangling
+{{- end }}{{ end }}
+    - selector:
+        matchLabels: { os: windows, arch: amd64 }
+      {{ addURIAndSha "https://github.com/mrthankyou/kubectl-dangling/releases/download/{{ .TagName }}/kubectl-dangling_windows_amd64.zip" .TagName }}
+      bin: kubectl-dangling.exe

@@ -101,7 +101,7 @@ type Reference struct {
 
 	// Name references.
 	Name      string
-	Namespace string             // namespace of the target ("" for cluster-scoped targets)
+	Namespace string              // namespace of the target ("" for cluster-scoped targets)
 	Port      *intstr.IntOrString // Ingress backend port to verify on the target Service
 
 	// Soft marks references whose failure blocks nothing (preferred affinity

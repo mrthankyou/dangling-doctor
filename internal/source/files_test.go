@@ -131,11 +131,11 @@ metadata: {name: t}
 		gk       schema.GroupKind
 		ns, name string
 	}{
-		{model.DeploymentGK, "shop", "web"},       // default namespace applied
-		{model.ServiceGK, "explicit", "web"},      // explicit namespace kept
-		{model.NamespaceGK, "", "shop"},           // cluster-scoped: namespace dropped
+		{model.DeploymentGK, "shop", "web"},                                   // default namespace applied
+		{model.ServiceGK, "explicit", "web"},                                  // explicit namespace kept
+		{model.NamespaceGK, "", "shop"},                                       // cluster-scoped: namespace dropped
 		{schema.GroupKind{Group: "example.com", Kind: "Widget"}, "shop", "w"}, // scope from the CRD in the input
-		{schema.GroupKind{Group: "other.io", Kind: "Thing"}, "", "t"},          // scope from rules
+		{schema.GroupKind{Group: "other.io", Kind: "Thing"}, "", "t"},         // scope from rules
 		{model.ConfigMapGK, "shop", "cm"},
 		{model.SecretGK, "shop", "from-stdin"},
 	}

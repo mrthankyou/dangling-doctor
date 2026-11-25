@@ -1,0 +1,52 @@
+# Example: check rendered manifests on every pull request and show the
+# findings in GitHub code scanning. Copy to .github/workflows/ in your repo.
+#
+# Optional: store a cluster snapshot (kubectl dangling snapshot > snap.json)
+# in the repo or an artifact so cluster-provided objects (Nodes,
+# StorageClasses, ...) are checked too, and --target-version catches labels
+# your next upgrade removes.
+name: dangling-references
+
+on:
+  pull_request:
+    paths: ["deploy/**", "charts/**"]
+
+permissions:
+  contents: read
+  security-events: write   # upload SARIF
+
+jobs:
+  dangling:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubectl-dangling
+        env:
+          VERSION: v0.1.0
+        run: |
+          curl -sSfL "https://github.com/mrthankyou/kubectl-dangling/releases/download/${VERSION}/kubectl-dangling_linux_amd64.tar.gz" | tar -xz kubectl-dangling
+          sudo mv kubectl-dangling /usr/local/bin/
+
+      - uses: azure/setup-helm@v4
+
+      - name: Render and check
+        run: |
+          helm template my-release charts/my-app -n my-namespace > rendered.yaml
+          # Secrets come from External Secrets in this example, so they are
+          # not expected in the manifests.
+          kubectl-dangling -f deploy/ -f rendered.yaml \
+            --assume-external Secret \
+            --target-version 1.33 \
+            -o sarif > dangling.sarif
+
+      - name: Upload to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: dangling.sarif
+          category: kubectl-dangling
+
+      - name: Fail on broken references
+        run: |
+          kubectl-dangling -f deploy/ -f rendered.yaml --assume-external Secret --target-version 1.33

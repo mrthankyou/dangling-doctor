@@ -60,7 +60,7 @@ type Target struct {
 	Group  string   `json:"group,omitempty"`
 	Groups []string `json:"groups,omitempty"`
 	Kind   string   `json:"kind"`
-	Scope string `json:"scope,omitempty"` // same | all | cluster
+	Scope  string   `json:"scope,omitempty"` // same | all | cluster
 }
 
 // Rule describes one reference inside a custom resource.
@@ -250,7 +250,7 @@ func LoadPaths(paths []string) ([]*Rule, error) {
 		if st.IsDir() {
 			a, _ := filepath.Glob(filepath.Join(p, "*.yaml"))
 			b, _ := filepath.Glob(filepath.Join(p, "*.yml"))
-			files = append(a, b...)
+			files = append(a, b...) //nolint:gocritic // a is a fresh slice from Glob
 			sort.Strings(files)
 		}
 		for _, f := range files {
