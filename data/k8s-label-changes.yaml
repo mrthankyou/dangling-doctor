@@ -1,0 +1,45 @@
+# Labels that Kubernetes renamed, removed or deprecated, by version.
+#
+#   action: removed     the label is no longer applied from `removedIn` on.
+#                       Selectors that need it are BROKEN under --target-version.
+#   action: deprecated  the label is still applied but has a replacement.
+#                       Selectors that need it are RISKY under --target-version.
+#
+# Override this file with --label-changes <file>.
+changes:
+  - key: node-role.kubernetes.io/master
+    kind: Node
+    action: removed
+    removedIn: "1.24"
+    replacement: node-role.kubernetes.io/control-plane
+    note: kubeadm stopped applying this label in 1.24 (the cause of Reddit's Pi Day outage)
+
+  - key: beta.kubernetes.io/os
+    kind: Node
+    action: deprecated
+    deprecatedIn: "1.14"
+    replacement: kubernetes.io/os
+
+  - key: beta.kubernetes.io/arch
+    kind: Node
+    action: deprecated
+    deprecatedIn: "1.14"
+    replacement: kubernetes.io/arch
+
+  - key: beta.kubernetes.io/instance-type
+    kind: Node
+    action: deprecated
+    deprecatedIn: "1.17"
+    replacement: node.kubernetes.io/instance-type
+
+  - key: failure-domain.beta.kubernetes.io/zone
+    kind: Node
+    action: deprecated
+    deprecatedIn: "1.17"
+    replacement: topology.kubernetes.io/zone
+
+  - key: failure-domain.beta.kubernetes.io/region
+    kind: Node
+    action: deprecated
+    deprecatedIn: "1.17"
+    replacement: topology.kubernetes.io/region
