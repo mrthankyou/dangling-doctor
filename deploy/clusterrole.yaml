@@ -1,0 +1,61 @@
+# Minimal read-only access for kubectl-dangling: get and list, nothing else.
+#
+# Note: Kubernetes RBAC cannot grant "list Secret names only". kubectl-dangling
+# lists Secrets and ConfigMaps through the metadata-only API, so it never
+# receives their data, but the "list secrets" permission below would allow
+# another client to read it. Drop secrets from this role if that is not
+# acceptable; secret-ref findings then become INFO ("could not be read").
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubectl-dangling-reader
+rules:
+  - apiGroups: [""]
+    resources: [pods, nodes, namespaces, services, serviceaccounts, secrets, configmaps,
+                persistentvolumeclaims, persistentvolumes]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets, replicasets]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies, ingresses, ingressclasses]
+    verbs: [get, list]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list]
+  - apiGroups: [scheduling.k8s.io]
+    resources: [priorityclasses]
+    verbs: [get, list]
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    verbs: [get, list]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, clusterroles, rolebindings, clusterrolebindings]
+    verbs: [get, list]
+  # Built-in CRD rules. Add the resources of any rule files of your own.
+  - apiGroups: [crd.projectcalico.org, projectcalico.org]
+    resources: [bgppeers, bgpconfigurations, bgpfilters, ippools]
+    verbs: [get, list]
+  - apiGroups: [cilium.io]
+    resources: [ciliumnetworkpolicies, ciliumclusterwidenetworkpolicies, ciliumnodeconfigs]
+    verbs: [get, list]
+---
+# Example binding for a CI service account. Adjust the subject.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubectl-dangling-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubectl-dangling-reader
+subjects:
+  - kind: ServiceAccount
+    name: kubectl-dangling
+    namespace: kube-system
