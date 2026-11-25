@@ -1,0 +1,13 @@
+SEVERITY  KIND/NAMESPACE/NAME          FIELD PATH                                                     REFERENCE                        REASON
+BROKEN    Deployment/shop/api          spec.template.spec.containers[0].envFrom[0].secretRef.name     Secret/api-credentials           Secret "api-credentials" not found in namespace shop [secret-ref]
+BROKEN    Deployment/shop/api          spec.template.spec.serviceAccountName                          ServiceAccount/api-robot         ServiceAccount "api-robot" not found in namespace shop [serviceaccount-ref]
+BROKEN    Deployment/shop/api          spec.template.spec.volumes[0].configMap.name                   ConfigMap/api-config             ConfigMap "api-config" not found in namespace shop [configmap-ref]
+BROKEN    Deployment/shop/api          spec.template.spec.volumes[1].persistentVolumeClaim.claimName  PersistentVolumeClaim/api-cache  PersistentVolumeClaim "api-cache" not found in namespace shop [pvc-ref]
+BROKEN    Ingress/shop/api             spec.rules[0].http.paths[0].backend.service                    Service/api:8080                 Service "api" has no port 8080 (it has 80/http) [ingress-backend]
+BROKEN    Ingress/shop/api             spec.rules[0].http.paths[1].backend.service                    Service/api-v1:80                Service "api-v1" not found in namespace shop [ingress-backend]
+BROKEN    RoleBinding/shop/api-reader  roleRef                                                        Role/api-reader                  Role "api-reader" not found in namespace shop [rolebinding-roleref]
+BROKEN    Service/shop/api             spec.selector                                                  Pod: app=apii                    selector matches no pods in namespace shop [service-selector]
+INFO      Ingress/shop/api             spec.ingressClassName                                          IngressClass/nginx               not checked: IngressClass objects come from the cluster; pass --snapshot or run against a cluster (IngressClass "nginx" not found) [ingressclass-ref]
+
+8 broken, 0 risky, 1 info.
+exit code: 1

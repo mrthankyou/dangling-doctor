@@ -1,0 +1,38 @@
+{
+  "summary": {
+    "broken": 2,
+    "risky": 0,
+    "info": 0,
+    "suppressed": 0
+  },
+  "findings": [
+    {
+      "severity": "BROKEN",
+      "check": "priorityclass-ref",
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "namespace": "jobs",
+      "name": "worker",
+      "fieldPath": "spec.template.spec.priorityClassName",
+      "reference": "PriorityClass/batch-low",
+      "reason": "PriorityClass \"batch-low\" not found",
+      "matches": 0,
+      "file": "input/app.yaml",
+      "line": 1
+    },
+    {
+      "severity": "BROKEN",
+      "check": "storageclass-ref",
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "namespace": "jobs",
+      "name": "scratch",
+      "fieldPath": "spec.storageClassName",
+      "reference": "StorageClass/fast-ssd",
+      "reason": "StorageClass \"fast-ssd\" not found",
+      "matches": 0,
+      "file": "input/app.yaml",
+      "line": 14
+    }
+  ]
+}

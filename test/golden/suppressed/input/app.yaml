@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-gateway
+  namespace: edge
+  annotations: {dangling.io/ignore: "service-selector"}
+spec:
+  selector: {app: gateway-v1}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: canary, namespace: edge}
+spec:
+  selector: {app: canary}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: debug, namespace: edge}
+spec:
+  containers: [{name: c, image: busybox, envFrom: [{secretRef: {name: not-yet}}]}]

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "kubectl-dangling",
+          "informationUri": "https://github.com/mrthankyou/kubectl-dangling",
+          "version": "dev",
+          "rules": [
+            {
+              "id": "secret-ref",
+              "shortDescription": {
+                "text": "Referenced Secret does not exist"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "secret-ref",
+          "level": "error",
+          "message": {
+            "text": "Pod/edge/debug spec.containers[0].envFrom[0].secretRef.name: Secret/not-yet → Secret \"not-yet\" not found in namespace edge"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "input/app.yaml"
+                },
+                "region": {
+                  "startLine": 16
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Pod/edge/debug",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

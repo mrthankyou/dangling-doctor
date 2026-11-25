@@ -1,0 +1,2 @@
+# Canary pods are created on demand by the release pipeline.
+service-selector Service/edge/canary

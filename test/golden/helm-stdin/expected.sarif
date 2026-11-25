@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "kubectl-dangling",
+          "informationUri": "https://github.com/mrthankyou/kubectl-dangling",
+          "version": "dev",
+          "rules": [
+            {
+              "id": "service-selector",
+              "shortDescription": {
+                "text": "Service selector matches no pod"
+              }
+            },
+            {
+              "id": "workload-selector",
+              "shortDescription": {
+                "text": "Workload selector does not match its own pod template"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "workload-selector",
+          "level": "error",
+          "message": {
+            "text": "Deployment/payments/release-chart spec.selector: Pod: app.kubernetes.io/instance=release,app.kubernetes.io/name=chart → selector does not match the labels of its own pod template"
+          },
+          "locations": [
+            {
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Deployment/payments/release-chart",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "service-selector",
+          "level": "error",
+          "message": {
+            "text": "Service/payments/release-chart spec.selector: Pod: app.kubernetes.io/instance=release,app.kubernetes.io/name=chart → selector matches no pods in namespace payments"
+          },
+          "locations": [
+            {
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Service/payments/release-chart",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "summary": {
+    "broken": 1,
+    "risky": 0,
+    "info": 0,
+    "suppressed": 2
+  },
+  "findings": [
+    {
+      "severity": "BROKEN",
+      "check": "secret-ref",
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "namespace": "edge",
+      "name": "debug",
+      "fieldPath": "spec.containers[0].envFrom[0].secretRef.name",
+      "reference": "Secret/not-yet",
+      "reason": "Secret \"not-yet\" not found in namespace edge",
+      "matches": 0,
+      "file": "input/app.yaml",
+      "line": 16
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "summary": {
+    "broken": 1,
+    "risky": 0,
+    "info": 1,
+    "suppressed": 0
+  },
+  "findings": [
+    {
+      "severity": "BROKEN",
+      "check": "cilium-cnp-endpoint-selector",
+      "apiVersion": "cilium.io/v2",
+      "kind": "CiliumNetworkPolicy",
+      "namespace": "web",
+      "name": "allow-backend",
+      "fieldPath": "spec.endpointSelector",
+      "reference": "Pod: app=backend",
+      "reason": "selector matches no pods in namespace web",
+      "matches": 0,
+      "file": "input/policies.yaml",
+      "line": 16
+    },
+    {
+      "severity": "INFO",
+      "check": "cilium-ccnp-endpoint-selector",
+      "apiVersion": "cilium.io/v2",
+      "kind": "CiliumClusterwideNetworkPolicy",
+      "name": "host-firewall",
+      "fieldPath": "spec.endpointSelector",
+      "reference": "Pod",
+      "reason": "selector uses the Cilium-specific label \"reserved:host\", which cannot be checked against pod labels",
+      "matches": 0,
+      "file": "input/policies.yaml",
+      "line": 22
+    }
+  ]
+}

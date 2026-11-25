@@ -1,0 +1,24 @@
+# Route reflectors chosen by the pre-1.24 control-plane label.
+apiVersion: crd.projectcalico.org/v1
+kind: BGPPeer
+metadata: {name: peer-with-route-reflectors}
+spec:
+  nodeSelector: "!has(node-role.kubernetes.io/master)"
+  peerSelector: "has(node-role.kubernetes.io/master)"
+---
+apiVersion: crd.projectcalico.org/v1
+kind: BGPConfiguration
+metadata: {name: default}
+spec: {nodeToNodeMeshEnabled: false, asNumber: 64512}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: route-reflector-helper, namespace: kube-system}
+spec:
+  selector: {matchLabels: {app: rr-helper}}
+  template:
+    metadata: {labels: {app: rr-helper}}
+    spec:
+      nodeSelector: {node-role.kubernetes.io/master: ""}
+      tolerations: [{key: node-role.kubernetes.io/master, effect: NoSchedule}]
+      containers: [{name: helper, image: busybox}]

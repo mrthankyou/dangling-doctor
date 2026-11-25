@@ -1,0 +1,6 @@
+SEVERITY  KIND/NAMESPACE/NAME                FIELD PATH     REFERENCE                                                             REASON
+BROKEN    Deployment/payments/release-chart  spec.selector  Pod: app.kubernetes.io/instance=release,app.kubernetes.io/name=chart  selector does not match the labels of its own pod template [workload-selector]
+BROKEN    Service/payments/release-chart     spec.selector  Pod: app.kubernetes.io/instance=release,app.kubernetes.io/name=chart  selector matches no pods in namespace payments [service-selector]
+
+2 broken, 0 risky, 0 info.
+exit code: 1

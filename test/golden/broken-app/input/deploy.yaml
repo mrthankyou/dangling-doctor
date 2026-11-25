@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: shop}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      serviceAccountName: api-robot
+      containers:
+        - name: api
+          image: example/api:2.1
+          envFrom: [{secretRef: {name: api-credentials}}]
+          volumeMounts: [{name: config, mountPath: /etc/api}]
+      volumes:
+        - {name: config, configMap: {name: api-config}}
+        - {name: cache, persistentVolumeClaim: {claimName: api-cache}}

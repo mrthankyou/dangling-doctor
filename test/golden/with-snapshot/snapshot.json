@@ -1,0 +1,13 @@
+{
+ "apiVersion": "dangling.io/v1alpha1",
+ "kind": "Snapshot",
+ "serverVersion": "1.31.2",
+ "objects": [
+  {"apiVersion": "v1", "kind": "Node", "metadata": {"name": "cpu-1", "labels": {"pool": "general"}}},
+  {"apiVersion": "v1", "kind": "Node", "metadata": {"name": "gpu-1", "labels": {"pool": "gpu"}}},
+  {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "jobs"}},
+  {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "queue-creds", "namespace": "jobs"}},
+  {"apiVersion": "storage.k8s.io/v1", "kind": "StorageClass", "metadata": {"name": "standard"}},
+  {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "orphan", "namespace": "jobs"}, "spec": {"selector": {"app": "gone"}}}
+ ]
+}

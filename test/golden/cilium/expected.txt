@@ -1,0 +1,6 @@
+SEVERITY  KIND/NAMESPACE/NAME                           FIELD PATH             REFERENCE         REASON
+BROKEN    CiliumNetworkPolicy/web/allow-backend         spec.endpointSelector  Pod: app=backend  selector matches no pods in namespace web [cilium-cnp-endpoint-selector]
+INFO      CiliumClusterwideNetworkPolicy/host-firewall  spec.endpointSelector  Pod               selector uses the Cilium-specific label "reserved:host", which cannot be checked against pod labels [cilium-ccnp-endpoint-selector]
+
+1 broken, 0 risky, 1 info.
+exit code: 1

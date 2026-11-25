@@ -1,0 +1,38 @@
+{
+  "summary": {
+    "broken": 2,
+    "risky": 0,
+    "info": 0,
+    "suppressed": 0
+  },
+  "findings": [
+    {
+      "severity": "BROKEN",
+      "check": "workload-selector",
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "namespace": "payments",
+      "name": "release-chart",
+      "fieldPath": "spec.selector",
+      "reference": "Pod: app.kubernetes.io/instance=release,app.kubernetes.io/name=chart",
+      "reason": "selector does not match the labels of its own pod template",
+      "matches": 0,
+      "file": "<stdin>",
+      "line": 20
+    },
+    {
+      "severity": "BROKEN",
+      "check": "service-selector",
+      "apiVersion": "v1",
+      "kind": "Service",
+      "namespace": "payments",
+      "name": "release-chart",
+      "fieldPath": "spec.selector",
+      "reference": "Pod: app.kubernetes.io/instance=release,app.kubernetes.io/name=chart",
+      "reason": "selector matches no pods in namespace payments",
+      "matches": 0,
+      "file": "<stdin>",
+      "line": 9
+    }
+  ]
+}

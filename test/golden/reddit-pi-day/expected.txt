@@ -1,0 +1,7 @@
+SEVERITY  KIND/NAMESPACE/NAME                           FIELD PATH                       REFERENCE                                   REASON
+BROKEN    BGPPeer/peer-with-route-reflectors            spec.peerSelector                Node: has(node-role.kubernetes.io/master)   will match nothing after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane [upgrade-label-removed]
+BROKEN    DaemonSet/kube-system/route-reflector-helper  spec.template.spec.nodeSelector  Node: node-role.kubernetes.io/master=       will match nothing after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane [upgrade-label-removed]
+INFO      BGPPeer/peer-with-route-reflectors            spec.nodeSelector                Node: !has(node-role.kubernetes.io/master)  not checked: Node objects come from the cluster; pass --snapshot or run against a cluster (selector matches no nodes) [calico-bgppeer-node-selector]
+
+2 broken, 0 risky, 1 info.
+exit code: 1

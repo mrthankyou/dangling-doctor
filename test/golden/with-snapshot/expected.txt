@@ -1,0 +1,6 @@
+SEVERITY  KIND/NAMESPACE/NAME                 FIELD PATH                            REFERENCE                REASON
+BROKEN    Deployment/jobs/worker              spec.template.spec.priorityClassName  PriorityClass/batch-low  PriorityClass "batch-low" not found [priorityclass-ref]
+BROKEN    PersistentVolumeClaim/jobs/scratch  spec.storageClassName                 StorageClass/fast-ssd    StorageClass "fast-ssd" not found [storageclass-ref]
+
+2 broken, 0 risky, 0 info.
+exit code: 1

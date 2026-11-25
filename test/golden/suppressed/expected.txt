@@ -1,0 +1,5 @@
+SEVERITY  KIND/NAMESPACE/NAME  FIELD PATH                                    REFERENCE       REASON
+BROKEN    Pod/edge/debug       spec.containers[0].envFrom[0].secretRef.name  Secret/not-yet  Secret "not-yet" not found in namespace edge [secret-ref]
+
+1 broken, 0 risky, 0 info. 2 suppressed.
+exit code: 1

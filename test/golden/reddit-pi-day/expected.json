@@ -1,0 +1,50 @@
+{
+  "summary": {
+    "broken": 2,
+    "risky": 0,
+    "info": 1,
+    "suppressed": 0
+  },
+  "findings": [
+    {
+      "severity": "BROKEN",
+      "check": "upgrade-label-removed",
+      "apiVersion": "crd.projectcalico.org/v1",
+      "kind": "BGPPeer",
+      "name": "peer-with-route-reflectors",
+      "fieldPath": "spec.peerSelector",
+      "reference": "Node: has(node-role.kubernetes.io/master)",
+      "reason": "will match nothing after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane",
+      "matches": 0,
+      "file": "input/calico-bgp.yaml",
+      "line": 2
+    },
+    {
+      "severity": "BROKEN",
+      "check": "upgrade-label-removed",
+      "apiVersion": "apps/v1",
+      "kind": "DaemonSet",
+      "namespace": "kube-system",
+      "name": "route-reflector-helper",
+      "fieldPath": "spec.template.spec.nodeSelector",
+      "reference": "Node: node-role.kubernetes.io/master=",
+      "reason": "will match nothing after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane",
+      "matches": 0,
+      "file": "input/calico-bgp.yaml",
+      "line": 14
+    },
+    {
+      "severity": "INFO",
+      "check": "calico-bgppeer-node-selector",
+      "apiVersion": "crd.projectcalico.org/v1",
+      "kind": "BGPPeer",
+      "name": "peer-with-route-reflectors",
+      "fieldPath": "spec.nodeSelector",
+      "reference": "Node: !has(node-role.kubernetes.io/master)",
+      "reason": "not checked: Node objects come from the cluster; pass --snapshot or run against a cluster (selector matches no nodes)",
+      "matches": 0,
+      "file": "input/calico-bgp.yaml",
+      "line": 2
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker, namespace: jobs}
+spec:
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata: {labels: {app: worker}}
+    spec:
+      priorityClassName: batch-low
+      nodeSelector: {pool: gpu}
+      containers: [{name: c, image: worker, envFrom: [{secretRef: {name: queue-creds}}]}]
+      volumes: [{name: scratch, persistentVolumeClaim: {claimName: scratch}}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: scratch, namespace: jobs}
+spec: {storageClassName: fast-ssd, accessModes: [ReadWriteOnce], resources: {requests: {storage: 10Gi}}}
