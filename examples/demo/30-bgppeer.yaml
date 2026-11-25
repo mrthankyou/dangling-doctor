@@ -1,0 +1,7 @@
+# mistake 4: the Reddit Pi Day configuration. Route reflectors are chosen by
+# the node-role.kubernetes.io/master label, which Kubernetes 1.24 removed.
+apiVersion: crd.projectcalico.org/v1
+kind: BGPPeer
+metadata: {name: dangling-demo-route-reflectors}
+spec:
+  peerSelector: "has(node-role.kubernetes.io/master)"

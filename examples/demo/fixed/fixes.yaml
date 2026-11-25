@@ -1,0 +1,29 @@
+# Apply after the broken demo to fix all four mistakes.
+apiVersion: v1
+kind: Secret
+metadata: {name: shop-db-credentials, namespace: dangling-demo}
+stringData: {DB_PASSWORD: demo-only}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: shop, namespace: dangling-demo}
+spec:
+  selector: {app: shop}
+  ports: [{name: http, port: 80}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: shop, namespace: dangling-demo}
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: shop, port: {name: http}}}
+---
+apiVersion: crd.projectcalico.org/v1
+kind: BGPPeer
+metadata: {name: dangling-demo-route-reflectors}
+spec:
+  peerSelector: "has(node-role.kubernetes.io/control-plane)"

@@ -1,0 +1,212 @@
+# kubectl-dangling
+
+Find Kubernetes label selectors and name references that point to nothing, or
+that will point to nothing after your next upgrade.
+
+```
+$ kubectl dangling --current-version 1.23 --target-version 1.24
+SEVERITY  KIND/NAMESPACE/NAME                     FIELD PATH                                   REFERENCE                                  REASON
+BROKEN    BGPPeer/dangling-demo-route-reflectors  spec.peerSelector                            Node: has(node-role.kubernetes.io/master)  matches 1 node today but none after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane [upgrade-label-removed]
+BROKEN    Deployment/dangling-demo/shop           spec.template.spec.containers[0].envFrom...  Secret/shop-db-credentials                 Secret "shop-db-credentials" not found in namespace dangling-demo [secret-ref]
+BROKEN    Ingress/dangling-demo/shop              spec.rules[0].http.paths[0].backend.service  Service/shop:8080                          Service "shop" has no port 8080 (it has 80/http) [ingress-backend]
+BROKEN    Service/dangling-demo/shop              spec.selector                                Pod: app=shpo                              selector matches no pods in namespace dangling-demo [service-selector]
+
+4 broken, 0 risky, 0 info.
+```
+
+## Why: Reddit's Pi Day outage
+
+On 14 March 2023, Reddit was down for hours after upgrading Kubernetes from
+1.23 to 1.24. In 1.24 the node label `node-role.kubernetes.io/master` was
+replaced by `node-role.kubernetes.io/control-plane`. Reddit's Calico
+route-reflector configuration still selected nodes by the old label. After the
+upgrade that selector matched **zero** nodes, and cluster networking fell
+apart.
+
+Every object involved was valid YAML with a valid schema, so linters, schema
+checks and admission control all passed. The problem wasn't in any one object.
+It was a *reference* between objects that no longer resolved.
+
+kubectl-dangling checks exactly that. It finds every selector and name
+reference, resolves it against the cluster (or your manifests), and reports
+the ones that resolve to nothing. With `--target-version` it also simulates
+the label changes of an upgrade.
+
+## What it checks
+
+| Check id | Reference | Must resolve to |
+|---|---|---|
+| `service-selector` | Service `spec.selector` | a Pod (or workload template) in the namespace |
+| `workload-selector` | Deployment / StatefulSet / DaemonSet / ReplicaSet / Job `spec.selector` | its own pod template |
+| `netpol-pod-selector`, `netpol-namespace-selector` | NetworkPolicy `podSelector`, peers | Pods / Namespaces |
+| `pdb-selector` | PodDisruptionBudget `selector` | Pods |
+| `node-selector`, `node-affinity` | `nodeSelector` and node affinity, evaluated together | a Node |
+| `pod-affinity`, `pod-anti-affinity`, `topology-spread` | label selectors in pod specs | Pods |
+| `secret-ref`, `configmap-ref`, `serviceaccount-ref`, `pvc-ref` | volumes, projected volumes, `env`, `envFrom`, `imagePullSecrets`, `serviceAccountName` | an object in the namespace |
+| `storageclass-ref`, `priorityclass-ref`, `runtimeclass-ref`, `ingressclass-ref` | class names | a cluster object |
+| `ingress-backend` | Ingress backends | a Service **and** a port on it |
+| `rolebinding-roleref` | RoleBinding / ClusterRoleBinding `roleRef` | a Role / ClusterRole |
+| `calico-*` | BGPPeer, IPPool, BGPConfiguration (Calico selector syntax) | Nodes, Pods, Namespaces |
+| `cilium-*` | CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy, CiliumNodeConfig | Pods, Nodes |
+| `upgrade-label-removed`, `upgrade-label-deprecated` | any node selector, with `--target-version` | Nodes after the upgrade |
+
+`kubectl dangling rules list` prints them all. The Calico and Cilium checks
+are plain YAML rule files ([rules/](rules/README.md)); add your own CRDs
+without recompiling.
+
+**Severities**
+- **BROKEN** – resolves to nothing. Exit code 1.
+- **RISKY** – works, but only just. That means a preferred-affinity term or
+  one of several OR'd terms that matches nothing, a deprecated label, or (with
+  `--risky`) a selector that matches exactly one thing.
+- **INFO** – could not be checked with the data given, e.g. a nodeSelector
+  when only manifests are loaded.
+
+**What it does not flag:** empty selectors (`{}` means "everything"),
+references marked `optional: true`, `storageClassName: ""`, Services without a
+selector, objects every cluster has (`default` ServiceAccount,
+`kube-root-ca.crt`, `system-*-critical` PriorityClasses), and finished Pods.
+Pods owned by a controller are checked through the controller's template, so a
+missing Secret in a 500-replica Deployment is one finding, not 500.
+
+## Quick start
+
+```sh
+# Check the cluster in your current kubeconfig context (read-only).
+kubectl dangling
+
+# Only report on one namespace (references are still resolved cluster-wide).
+kubectl dangling -n shop
+
+# Will anything break when we upgrade? (current version comes from the cluster)
+kubectl dangling --target-version 1.24
+
+# Rendered Helm chart, no cluster needed.
+helm template ./chart -n shop | kubectl dangling -f -
+
+# Manifests checked against a saved cluster snapshot (the CI setup).
+kubectl dangling snapshot > snap.json
+kubectl dangling -f deploy/ --snapshot snap.json --target-version 1.31
+```
+
+Install: download a release archive and put `kubectl-dangling` on your `PATH`,
+or `kubectl krew install dangling` once the plugin is in krew-index. kubectl
+finds it as `kubectl dangling`; it also runs on its own as `kubectl-dangling`.
+
+### Flags
+
+| Flag | Meaning |
+|---|---|
+| `-f, --filename` | manifest file, directory (recursive) or `-` for stdin. Repeatable. Switches to offline mode |
+| `--snapshot` | resolve against a snapshot from `kubectl dangling snapshot` |
+| `-n, --namespace` | live: only report on this namespace. Offline: namespace for manifests that have none |
+| `--target-version`, `--current-version` | simulate an upgrade; the current version defaults to the cluster's or the snapshot's |
+| `--assume-external Secret,ConfigMap` | kinds created outside the checked manifests; misses are not reported |
+| `--risky` / `--fail-on risky` | report single-match selectors / make RISKY fail the run |
+| `-o table\|json\|sarif` | output format |
+| `--rules`, `--no-builtin-rules` | extra rule files; turn off the Calico/Cilium rules |
+| `--ignore-file`, `--show-suppressed` | suppression file (default `.dangling-ignore`); show suppressed findings |
+| `--kubeconfig`, `--context`, `--as` | cluster connection |
+
+Exit codes: **0** clean, **1** BROKEN found (or RISKY with `--fail-on risky`), **2** error.
+
+## Live and offline modes
+
+**Live** reads the cluster with LIST calls only, one per kind, paginated. It
+never writes. Secrets and ConfigMaps are listed through the metadata-only API,
+so their contents are never fetched. [`deploy/clusterrole.yaml`](deploy/clusterrole.yaml)
+is the minimal ClusterRole; the integration test checks that it is enough. If
+a kind can't be listed, references to it become INFO and a warning is printed;
+the run carries on.
+
+**Offline** (`-f`) reads manifests. Manifests describe only part of a cluster,
+so:
+
+| Missing target | Manifests only | With `--snapshot` or live |
+|---|---|---|
+| Pods, Services, Secrets, ConfigMaps, ServiceAccounts, PVCs, Roles | BROKEN (unless `--assume-external`) | BROKEN |
+| Nodes, Namespaces, StorageClass, PriorityClass, RuntimeClass, IngressClass, ClusterRole | INFO | BROKEN |
+
+Workload templates count as pods, so a Service in a chart matches its
+Deployment even though no Pod exists. With `--target-version` and no Nodes
+loaded, a selector that needs a removed label is still reported as BROKEN.
+That is how the Reddit configuration is caught in CI.
+
+When `-f` and `--snapshot` are combined, only the manifests are reported on;
+the snapshot is what they are resolved against. A snapshot stores Secret and
+ConfigMap *names only*, but other objects in full (pod specs can contain
+literal environment values), so handle it like `kubectl get -o yaml` output.
+
+## CI usage
+
+[`examples/dangling-pr.yaml`](examples/dangling-pr.yaml) is a complete GitHub
+Actions workflow. It renders a Helm chart, checks it, uploads SARIF to code
+scanning, and fails the PR on BROKEN findings. The core of it:
+
+```sh
+helm template my-release charts/my-app -n my-namespace > rendered.yaml
+kubectl-dangling -f deploy/ -f rendered.yaml --assume-external Secret \
+  --target-version 1.33 -o sarif > dangling.sarif
+```
+
+## Suppressing findings
+
+On the object that holds the reference:
+
+```yaml
+metadata:
+  annotations:
+    dangling.io/ignore: "service-selector,secret-ref"   # or "*"
+```
+
+Or in `.dangling-ignore`:
+
+```
+# <check-id|*> <Kind>/<namespace|*>/<name-glob> [field-path-glob]
+service-selector Service/edge/canary
+*                Service/*/legacy-*
+node-selector    DaemonSet/kube-system/agent  spec.template.spec.nodeSelector
+calico-bgppeer-node-selector BGPPeer/rr                      # cluster-scoped
+```
+
+Suppressed findings are counted in the summary and shown with
+`--show-suppressed`. In SARIF they carry a `suppressions` entry.
+
+## Comparison
+
+| | Selectors that match nothing | Missing name refs | CRD selectors (Calico, Cilium, yours) | Label removals across upgrades | Works offline in CI |
+|---|---|---|---|---|---|
+| **kubectl-dangling** | ✅ | ✅ | ✅ YAML rule files | ✅ `--target-version` | ✅ |
+| Popeye | some built-in resources | some | ❌ | ❌ | ❌ live only |
+| kubent / Pluto / kubepug | ❌ | ❌ | ❌ | deprecated **APIs** only, not labels | ✅ |
+| kube-linter / kubeconform | ❌ (per-object checks) | ❌ | ❌ | ❌ | ✅ |
+| Kyverno / Gatekeeper | with hand-written policies | with hand-written policies | with hand-written policies | ❌ | partly |
+
+The tools complement each other. kubent tells you which **APIs** disappear in
+an upgrade, and kubectl-dangling tells you which **references** stop resolving.
+
+## Limitations
+
+- Key existence inside Secrets/ConfigMaps (`secretKeyRef.key`) is not checked,
+  because their data is never read.
+- Tolerations of removed taints (e.g. the `node-role.kubernetes.io/master`
+  taint), RoleBinding subjects and Gateway API references are not checked yet.
+- Node pools scaled to zero by an autoscaler make valid node selectors look
+  BROKEN in live mode; suppress them.
+- SARIF locations point to the start of the YAML document, not the exact field.
+
+## Development
+
+All building and testing runs in a pod inside the minikube VM, so Go modules
+are never downloaded to the host ([hack/dev-vm.sh](hack/dev-vm.sh)):
+
+```sh
+make vm-up          # once: create the builder pod
+make test           # unit, golden and race tests
+make integration    # end-to-end against the minikube cluster
+make golden         # regenerate golden files after an intended output change
+make vm-down        # remove the builder pod
+```
+
+See [docs/MANUAL-TESTING.md](docs/MANUAL-TESTING.md) for a hands-on walk-through
+and [docs/DESIGN.md](docs/DESIGN.md) for the design.

@@ -1,6 +1,7 @@
 # kubectl-dangling — Design (v1, draft for approval)
 
-Status: **DRAFT — awaiting approval.** Nothing is built yet.
+Status: **Implemented (v1).** Approved 2026-11-24. Section 13 lists where the
+implementation differs from the draft.
 
 ## 1. What it does
 
@@ -335,3 +336,35 @@ and no helm library: Helm output comes in through stdin.
 7. **Module path / repo:** `github.com/<owner>/kubectl-dangling`. I need the owner.
 8. The project dir is not a git repo yet. After approval I'll `git init` and commit in the build
    order from the spec.
+
+## 13. Implementation notes (changes from the approved draft)
+
+- **Development runs in the minikube VM.** You asked for dependencies to be
+  handled inside a VM, so `hack/dev-vm.sh` runs a `golang` pod in minikube.
+  All `go get`, builds, tests and lint happen there and the source is copied
+  in with `tar`. The pod's ServiceAccount is cluster-admin on minikube so the
+  integration test can create CRDs and label a node; `make vm-down` removes it.
+- **Rule format additions:**
+  - `type: name` and `nameRegex` (for BGPConfiguration `node.<name>` and
+    BGPPeer `node` / `filters`).
+  - `target.groups`, for targets served under several API groups.
+  - `syntax: cilium`, for Cilium's `k8s:` / `any:` label prefixes.
+  - `severity` and `emptyMeans` per rule.
+- **Calico rules follow the Calico 3.33 reference.** BGPConfiguration has no
+  selector, so it is checked by name. BGPPeer `localWorkloadSelector` and IPPool
+  `namespaceSelector` were added.
+- **Strict YAML.** Manifests with duplicate keys are rejected, as kubectl does.
+  Objects without a string `metadata.name` (often an unquoted YAML 1.1 boolean
+  such as `name: no`) are skipped with a warning.
+- **Forbidden lists.** If a cluster-wide LIST of a namespaced kind is
+  forbidden and `-n` is set, the tool retries in that namespace before falling
+  back to INFO.
+- **`-f` with `--snapshot`** reports only on the manifests; the snapshot is
+  resolved against, not audited.
+- **Upgrade findings on soft references.** A dead OR'd or preferred term is
+  reported as `upgrade-label-removed` with severity RISKY.
+- **No LICENSE file.** Choosing a license is left to the owner. The release
+  archive and the Krew manifest do not include one yet. krew-index requires a
+  license before the plugin can be submitted.
+- **Krew sha256 values** in `plugins/krew/dangling.yaml` are placeholders until
+  the first release; `.krew.yaml` and krew-release-bot generate the real ones.
