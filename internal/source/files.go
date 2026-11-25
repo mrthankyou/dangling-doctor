@@ -208,7 +208,7 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 
 	var docs []doc
 	for _, c := range chunks {
-		js, err := yaml.YAMLToJSON(c.text)
+		js, err := yaml.YAMLToJSONStrict(c.text) // duplicate keys are rejected, as kubectl does
 		if err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", file, c.line, err)
 		}

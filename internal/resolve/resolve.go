@@ -1,0 +1,361 @@
+// Package resolve checks references against the inventory and turns the
+// ones that point to nothing into findings.
+package resolve
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/mrthankyou/kubectl-dangling/internal/extract"
+	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
+	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
+)
+
+// Options tunes resolution.
+type Options struct {
+	// Risky turns on the single-match check.
+	Risky bool
+	// AssumeExternal lists kinds (lower case) whose missing objects are not
+	// reported, because they are created outside the checked manifests.
+	AssumeExternal map[string]bool
+	// Plan is the upgrade to simulate; nil for none.
+	Plan *upgrade.Plan
+	// Changes is the label-change data, used for hints even without a plan.
+	Changes []upgrade.Change
+}
+
+type resolver struct {
+	inv  *inventory.Inventory
+	opts Options
+	sim  map[schema.GroupKind]*inventory.Index
+	done map[string]bool // owner + field path of references that produced a finding
+}
+
+// Resolve returns the findings for refs, sorted.
+func Resolve(inv *inventory.Inventory, refs []model.Reference, opts Options) []model.Finding {
+	r := &resolver{inv: inv, opts: opts, sim: map[schema.GroupKind]*inventory.Index{}, done: map[string]bool{}}
+	var out []model.Finding
+	for i := range refs {
+		ref := refs[i]
+		if ref.ParentPath != "" && r.done[refKey(ref.Owner, ref.ParentPath)] {
+			continue
+		}
+		f := r.one(ref)
+		if f == nil {
+			continue
+		}
+		r.done[refKey(ref.Owner, ref.FieldPath)] = true
+		out = append(out, *f)
+	}
+	Sort(out)
+	return out
+}
+
+func refKey(o *model.Object, path string) string {
+	return o.APIVersion + "\x00" + o.ID() + "\x00" + path
+}
+
+// Sort orders findings by severity, then owner, then field path.
+func Sort(fs []model.Finding) {
+	sort.SliceStable(fs, func(i, j int) bool {
+		a, b := fs[i], fs[j]
+		if a.Severity.Rank() != b.Severity.Rank() {
+			return a.Severity.Rank() < b.Severity.Rank()
+		}
+		if x, y := a.Ref.Owner.ID(), b.Ref.Owner.ID(); x != y {
+			return x < y
+		}
+		if a.Ref.FieldPath != b.Ref.FieldPath {
+			return a.Ref.FieldPath < b.Ref.FieldPath
+		}
+		return a.Check < b.Check
+	})
+}
+
+func (r *resolver) one(ref model.Reference) *model.Finding {
+	if ref.FixedReason != "" {
+		return &model.Finding{Ref: ref, Check: ref.Check, Severity: ref.FixedSeverity, Reason: ref.FixedReason}
+	}
+	if reason, bad := r.inv.Unlisted[ref.Target]; bad {
+		return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
+			Reason: fmt.Sprintf("not checked: %s objects could not be read (%s)", ref.Target.Kind, reason)}
+	}
+	if ref.Selector != nil {
+		return r.selector(ref)
+	}
+	return r.name(ref)
+}
+
+// miss builds the finding for a reference that resolves to nothing.
+func (r *resolver) miss(ref model.Reference, target schema.GroupKind, check, reason string) *model.Finding {
+	if r.opts.AssumeExternal[strings.ToLower(target.Kind)] {
+		return nil
+	}
+	f := &model.Finding{Ref: ref, Check: check, Severity: model.Broken, Reason: reason}
+	switch {
+	case !r.inv.Authoritative && model.InfraKinds[target]:
+		f.Severity = model.Info
+		f.Reason = fmt.Sprintf("not checked: %s objects come from the cluster; pass --snapshot or run against a cluster (%s)",
+			target.Kind, reason)
+	case ref.Soft:
+		f.Severity = model.Risky
+		f.Reason += " (this term is optional, so nothing is blocked)"
+	case ref.MissSeverity != "":
+		f.Severity = ref.MissSeverity
+	}
+	return f
+}
+
+func plural(k schema.GroupKind) string {
+	kind := strings.ToLower(k.Kind)
+	if strings.HasSuffix(kind, "s") {
+		return kind + "es"
+	}
+	if strings.HasSuffix(kind, "y") {
+		return kind[:len(kind)-1] + "ies"
+	}
+	return kind + "s"
+}
+
+func (r *resolver) selector(ref model.Reference) *model.Finding {
+	target := ref.Target
+	ix := r.inv.IndexFor(target)
+
+	// Where to look.
+	var filter map[string]bool
+	where := ""
+	namespaced, known := model.Namespaced(target)
+	if !known {
+		namespaced = !ref.AllNamespaces
+	}
+	if namespaced && !ref.AllNamespaces {
+		filter = map[string]bool{}
+		for _, ns := range ref.Namespaces {
+			filter[ns] = true
+		}
+		if ref.NamespaceSelector != nil {
+			matched := r.inv.Namespaces().Match(ref.NamespaceSelector, nil)
+			if len(matched) == 0 && len(ref.Namespaces) == 0 {
+				check := ref.Check
+				if check == extract.CheckNetpolPodSelector {
+					check = extract.CheckNetpolNSSelector
+				}
+				nsRef := ref
+				nsRef.Target, nsRef.Selector = model.NamespaceGK, ref.NamespaceSelector
+				nsRef.NamespaceSelector = nil
+				return r.miss(nsRef, model.NamespaceGK, check, "namespace selector matches no namespaces")
+			}
+			for _, t := range matched {
+				filter[t.Name] = true
+			}
+			where = " in the selected namespaces"
+		} else if len(ref.Namespaces) > 0 {
+			where = " in namespaces " + strings.Join(ref.Namespaces, ", ")
+		} else {
+			ns := ref.Owner.Namespace
+			if ref.Namespace != "" {
+				ns = ref.Namespace
+			}
+			filter[ns] = true
+			where = " in namespace " + ns
+		}
+	} else if namespaced {
+		where = " in any namespace"
+	}
+
+	matches := ix.Match(ref.Selector, filter)
+	count := len(matches)
+	required := ref.Selector.RequiredKeys()
+
+	// Upgrade simulation.
+	if p := r.opts.Plan; p != nil && !p.NoOp() {
+		removed := p.Removed(target.Kind)
+		targetsKnown := r.inv.Authoritative || ix.Len() > 0
+		if len(removed) > 0 && targetsKnown && count > 0 {
+			if after := r.simulated(target, ix, removed).Count(ref.Selector, filter); after == 0 {
+				f := &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelRemoved, Severity: model.Broken, Matches: count,
+					Reason: fmt.Sprintf("matches %d %s today but none after upgrading to %s: %s",
+						count, pluralN(target, count), p.Target, describeChanges(required, removed, "is removed in"))}
+				if ref.Soft {
+					f.Severity = model.Risky
+				}
+				return f
+			}
+		}
+		if len(removed) > 0 && !targetsKnown {
+			if hit := intersect(required, removed); len(hit) > 0 {
+				return &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelRemoved, Severity: model.Broken,
+					Reason: "will match nothing after upgrading to " + p.Target.String() + ": " + describeChanges(hit, removed, "is removed in")}
+			}
+		}
+	}
+
+	if count == 0 {
+		reason := fmt.Sprintf("selector matches no %s%s", plural(target), where)
+		if hit := intersect(required, upgrade.RemovedEver(r.opts.Changes, target.Kind)); len(hit) > 0 {
+			reason += "; " + describeChanges(hit, upgrade.RemovedEver(r.opts.Changes, target.Kind), "was removed in")
+		}
+		return r.miss(ref, target, ref.Check, reason)
+	}
+
+	if p := r.opts.Plan; p != nil {
+		dep := p.Deprecated(target.Kind)
+		if hit := intersect(required, dep); len(hit) > 0 {
+			return &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelDeprec, Severity: model.Risky, Matches: count,
+				Reason: describeChanges(hit, dep, "is deprecated since")}
+		}
+	}
+
+	if count == 1 && r.opts.Risky && !ref.Soft {
+		return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Risky, Matches: 1,
+			Reason: fmt.Sprintf("selector matches only one %s (%s)", strings.ToLower(target.Kind), matches[0].Group)}
+	}
+	return nil
+}
+
+func pluralN(k schema.GroupKind, n int) string {
+	if n == 1 {
+		return strings.ToLower(k.Kind)
+	}
+	return plural(k)
+}
+
+// simulated returns the index of a kind as it will look after the upgrade.
+func (r *resolver) simulated(k schema.GroupKind, ix *inventory.Index, removed map[string]upgrade.Change) *inventory.Index {
+	if s := r.sim[k]; s != nil {
+		return s
+	}
+	s := ix.Transform(func(in map[string]string) map[string]string {
+		out := make(map[string]string, len(in))
+		for key, v := range in {
+			if _, gone := removed[key]; !gone {
+				out[key] = v
+			}
+		}
+		return out
+	})
+	r.sim[k] = s
+	return s
+}
+
+func intersect(keys []string, changes map[string]upgrade.Change) []string {
+	var out []string
+	for _, k := range keys {
+		if _, ok := changes[k]; ok {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// describeChanges explains the label changes behind a finding. keys are the
+// labels the selector needs; if none of them is in changes (the selector
+// reaches them through an OR), every change is listed.
+func describeChanges(keys []string, changes map[string]upgrade.Change, verb string) string {
+	hit := intersect(keys, changes)
+	if len(hit) == 0 {
+		for k := range changes {
+			hit = append(hit, k)
+		}
+		sort.Strings(hit)
+	}
+	parts := make([]string, 0, len(hit))
+	for _, k := range hit {
+		c := changes[k]
+		v := c.RemovedIn
+		if c.Action == "deprecated" {
+			v = c.DeprecatedIn
+		}
+		s := fmt.Sprintf("label %s %s Kubernetes %s", k, verb, v)
+		if c.Replacement != "" {
+			s += ", use " + c.Replacement
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "; ")
+}
+
+// implicit reports objects that exist in every cluster or namespace without
+// appearing in manifests.
+func implicit(target schema.GroupKind, name string) bool {
+	switch target {
+	case model.ServiceAccountGK:
+		return name == "default"
+	case model.ConfigMapGK:
+		return name == "kube-root-ca.crt"
+	case model.PriorityClassGK:
+		return name == "system-cluster-critical" || name == "system-node-critical"
+	}
+	return false
+}
+
+func (r *resolver) name(ref model.Reference) *model.Finding {
+	target := ref.Target
+	if implicit(target, ref.Name) {
+		return nil
+	}
+	var obj *model.Object
+	if namespaced, known := model.Namespaced(target); ref.AllNamespaces && (!known || namespaced) {
+		for _, o := range r.inv.List(target) {
+			if o.Name == ref.Name {
+				obj = o
+				break
+			}
+		}
+	} else {
+		obj = r.inv.Get(target, ref.Namespace, ref.Name)
+	}
+
+	if obj == nil {
+		if ref.Check == extract.CheckStorageClassRef && r.pvHasClass(ref.Name) {
+			return nil // static provisioning: PVs carry the class name, no StorageClass object needed
+		}
+		reason := fmt.Sprintf("%s %q not found", target.Kind, ref.Name)
+		if ref.Namespace != "" {
+			reason += " in namespace " + ref.Namespace
+		}
+		return r.miss(ref, target, ref.Check, reason)
+	}
+
+	if ref.Port != nil && target == model.ServiceGK {
+		ports, _, _ := unstructured.NestedSlice(obj.Raw, "spec", "ports")
+		var have []string
+		for _, p := range ports {
+			m, ok := p.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			name, _ := m["name"].(string)
+			num := fmt.Sprint(m["port"])
+			if (ref.Port.StrVal != "" && name == ref.Port.StrVal) || (ref.Port.StrVal == "" && num == ref.Port.String()) {
+				return nil
+			}
+			if name != "" {
+				have = append(have, num+"/"+name)
+			} else {
+				have = append(have, num)
+			}
+		}
+		avail := "it defines no ports"
+		if len(have) > 0 {
+			avail = "it has " + strings.Join(have, ", ")
+		}
+		return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Broken, Matches: 1,
+			Reason: fmt.Sprintf("Service %q has no port %s (%s)", ref.Name, ref.Port.String(), avail)}
+	}
+	return nil
+}
+
+func (r *resolver) pvHasClass(class string) bool {
+	for _, pv := range r.inv.List(model.PVGK) {
+		if c, _, _ := unstructured.NestedString(pv.Raw, "spec", "storageClassName"); c == class {
+			return true
+		}
+	}
+	return false
+}
