@@ -1,0 +1,65 @@
+# Builder pod for developing kubectl-dangling inside the minikube VM, so the Go
+# toolchain and all module downloads stay off the host. Local development only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dangling-dev
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: builder
+  namespace: dangling-dev
+---
+# The integration tests create CRDs, namespaces and a node label, so the builder
+# needs wide rights. This is for a throwaway local cluster; never apply it elsewhere.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dangling-dev-builder
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: builder
+    namespace: dangling-dev
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: go-cache
+  namespace: dangling-dev
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 8Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: builder
+  namespace: dangling-dev
+spec:
+  serviceAccountName: builder
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: go
+      image: golang:1.27
+      command: ["sleep", "infinity"]
+      workingDir: /src
+      env:
+        - { name: GOMODCACHE, value: /cache/mod }
+        - { name: GOCACHE, value: /cache/build }
+        - { name: GOFLAGS, value: -buildvcs=false }
+      volumeMounts:
+        - { name: cache, mountPath: /cache }
+        - { name: src, mountPath: /src }
+  volumes:
+    - name: cache
+      persistentVolumeClaim:
+        claimName: go-cache
+    - name: src
+      emptyDir: {}
