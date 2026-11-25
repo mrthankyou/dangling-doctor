@@ -1,0 +1,68 @@
+# Calico rules. Field names follow the Calico 3.33 resource reference.
+#
+# Calico matches node selectors against its own Node resources. With the
+# Kubernetes datastore (the usual setup) their labels mirror the Kubernetes
+# node labels, which is what these rules check against.
+apiVersion: dangling.io/v1alpha1
+kind: RuleSet
+metadata:
+  name: calico
+rules:
+  - id: calico-bgppeer-node-selector
+    description: BGPPeer nodeSelector selects no node
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: BGPPeer, scope: Cluster }
+    path: "{.spec.nodeSelector}"
+    syntax: calico
+    target: { kind: Node }
+
+  - id: calico-bgppeer-peer-selector
+    description: BGPPeer peerSelector selects no node
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: BGPPeer, scope: Cluster }
+    path: "{.spec.peerSelector}"
+    syntax: calico
+    target: { kind: Node }
+
+  - id: calico-bgppeer-local-workload-selector
+    description: BGPPeer localWorkloadSelector selects no pod
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: BGPPeer, scope: Cluster }
+    path: "{.spec.localWorkloadSelector}"
+    syntax: calico
+    target: { kind: Pod, scope: all }
+
+  - id: calico-bgppeer-node
+    description: BGPPeer names a node that does not exist
+    type: name
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: BGPPeer, scope: Cluster }
+    path: "{.spec.node}"
+    target: { kind: Node }
+
+  - id: calico-bgppeer-filter
+    description: BGPPeer names a BGPFilter that does not exist
+    type: name
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: BGPPeer, scope: Cluster }
+    path: "{.spec.filters[*]}"
+    target: { groups: [crd.projectcalico.org, projectcalico.org], kind: BGPFilter, scope: cluster }
+
+  # BGPConfiguration has no selector. Per-node settings live in an object
+  # named "node.<nodename>"; "default" is the global configuration.
+  - id: calico-bgpconfiguration-node
+    description: Per-node BGPConfiguration is named after a node that does not exist
+    type: name
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: BGPConfiguration, scope: Cluster }
+    path: "{.metadata.name}"
+    nameRegex: '^node\.(.+)$'
+    target: { kind: Node }
+
+  - id: calico-ippool-node-selector
+    description: IPPool nodeSelector selects no node
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: IPPool, scope: Cluster }
+    path: "{.spec.nodeSelector}"
+    syntax: calico
+    target: { kind: Node }
+
+  - id: calico-ippool-namespace-selector
+    description: IPPool namespaceSelector selects no namespace
+    resource: { groups: [crd.projectcalico.org, projectcalico.org], kind: IPPool, scope: Cluster }
+    path: "{.spec.namespaceSelector}"
+    syntax: calico
+    target: { kind: Namespace }

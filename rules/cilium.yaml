@@ -1,0 +1,52 @@
+# Cilium rules.
+#
+# The "cilium" syntax is a Kubernetes label selector whose keys may carry a
+# label-source prefix ("k8s:app" or "any:app"); the prefix is stripped before
+# matching. Selectors on Cilium-only labels (reserved:*, the pod namespace,
+# namespace labels) cannot be judged from pod labels and are reported as INFO.
+apiVersion: dangling.io/v1alpha1
+kind: RuleSet
+metadata:
+  name: cilium
+rules:
+  - id: cilium-cnp-endpoint-selector
+    description: CiliumNetworkPolicy endpointSelector selects no pod
+    resource: { group: cilium.io, kind: CiliumNetworkPolicy, scope: Namespaced }
+    path: "{.spec.endpointSelector}"
+    syntax: cilium
+    target: { kind: Pod, scope: same }
+
+  - id: cilium-cnp-specs-endpoint-selector
+    description: CiliumNetworkPolicy specs[].endpointSelector selects no pod
+    resource: { group: cilium.io, kind: CiliumNetworkPolicy, scope: Namespaced }
+    path: "{.specs[*].endpointSelector}"
+    syntax: cilium
+    target: { kind: Pod, scope: same }
+
+  - id: cilium-ccnp-endpoint-selector
+    description: CiliumClusterwideNetworkPolicy endpointSelector selects no pod
+    resource: { group: cilium.io, kind: CiliumClusterwideNetworkPolicy, scope: Cluster }
+    path: "{.spec.endpointSelector}"
+    syntax: cilium
+    target: { kind: Pod, scope: all }
+
+  - id: cilium-ccnp-specs-endpoint-selector
+    description: CiliumClusterwideNetworkPolicy specs[].endpointSelector selects no pod
+    resource: { group: cilium.io, kind: CiliumClusterwideNetworkPolicy, scope: Cluster }
+    path: "{.specs[*].endpointSelector}"
+    syntax: cilium
+    target: { kind: Pod, scope: all }
+
+  - id: cilium-ccnp-node-selector
+    description: CiliumClusterwideNetworkPolicy nodeSelector selects no node
+    resource: { group: cilium.io, kind: CiliumClusterwideNetworkPolicy, scope: Cluster }
+    path: "{.spec.nodeSelector}"
+    syntax: cilium
+    target: { kind: Node }
+
+  - id: cilium-nodeconfig-node-selector
+    description: CiliumNodeConfig nodeSelector selects no node
+    resource: { group: cilium.io, kind: CiliumNodeConfig, scope: Namespaced }
+    path: "{.spec.nodeSelector}"
+    syntax: k8s-labelselector
+    target: { kind: Node }
