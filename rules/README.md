@@ -1,9 +1,6 @@
 # CRD rules
 
-Custom resources often reference other objects by label selector or by name,
-and nothing checks that those references resolve. A rule file tells
-kubectl-dangling where a custom resource keeps a reference, so it is checked
-like the built-in ones. No recompiling is needed.
+Custom resources often reference other objects by label selector or by name, and nothing checks that those references resolve. A rule file tells kubectl-dangling where a custom resource keeps a reference, so it is checked like the built-in ones. No recompiling is needed.
 
 The files in this directory are built into the binary:
 
@@ -12,9 +9,7 @@ The files in this directory are built into the binary:
 | [calico.yaml](calico.yaml) | BGPPeer `nodeSelector`, `peerSelector`, `localWorkloadSelector`, `node`, `filters`; IPPool `nodeSelector`, `namespaceSelector`; per-node BGPConfiguration names |
 | [cilium.yaml](cilium.yaml) | CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy `endpointSelector` (also inside `specs[]`), CiliumClusterwideNetworkPolicy `nodeSelector`, CiliumNodeConfig `nodeSelector` |
 
-Load your own with `--rules <file-or-directory>` (repeatable). Turn the
-built-in ones off with `--no-builtin-rules`. Validate files with
-`kubectl dangling rules lint <file-or-directory>`.
+Load your own with `--rules <file-or-directory>` (repeatable). Turn the built-in ones off with `--no-builtin-rules`. Validate files with `kubectl dangling rules lint <file-or-directory>`.
 
 ## Format
 
@@ -52,19 +47,13 @@ rules:
 | `calico` | a Calico selector string | `has(route-reflector) && zone == 'a'` |
 | `cilium` | a label selector whose keys may have a `k8s:` / `any:` prefix | `{matchLabels: {"k8s:app": web}}` |
 
-Calico selectors support `all()`, `global()`, `has(k)`, `k == 'v'`,
-`k != 'v'`, `k in {'a','b'}`, `k not in {...}`, `k contains 'x'`,
-`k starts with 'x'`, `k ends with 'x'`, `!`, `&&`, `||` and parentheses
-(`!` binds tighter than `&&`, which binds tighter than `||`). Single and double
-quotes both work. An empty string or `all()` matches everything.
+Calico selectors support `all()`, `global()`, `has(k)`, `k == 'v'`, `k != 'v'`, `k in {'a','b'}`, `k not in {...}`, `k contains 'x'`, `k starts with 'x'`, `k ends with 'x'`, `!`, `&&`, `||` and parentheses (`!` binds tighter than `&&`, which binds tighter than `||`). Single and double quotes both work. An empty string or `all()` matches everything.
 
 A value that does not parse becomes a `selector-parse-error` finding (BROKEN).
 
 ### `type: name`
 
-The value at `path` is the name of the target object. `nameRegex` takes the
-name out of a larger string; capture group 1 is the name, and values that don't
-match the regex are skipped. The Calico rule for per-node BGPConfiguration uses it:
+The value at `path` is the name of the target object. `nameRegex` takes the name out of a larger string; capture group 1 is the name, and values that don't match the regex are skipped. The Calico rule for per-node BGPConfiguration uses it:
 
 ```yaml
   - id: calico-bgpconfiguration-node
@@ -83,27 +72,19 @@ Where to look for the target:
 - `all` – every namespace
 - `cluster` – the target is cluster-scoped
 
-If you leave it out: cluster-scoped built-in kinds (Node, Namespace, ...) use
-`cluster`; otherwise a namespaced resource uses `same` and a cluster-scoped
-one uses `all`.
+If you leave it out: cluster-scoped built-in kinds (Node, Namespace, ...) use `cluster`; otherwise a namespaced resource uses `same` and a cluster-scoped one uses `all`.
 
 ### Several API groups
 
-Calico's objects are served as `crd.projectcalico.org/v1`, or as
-`projectcalico.org/v3` when the Calico API server is installed. With
-`groups: [...]` the rule reads both. In live mode the first group the cluster
-serves is listed, so an object is never reported twice.
+Calico's objects are served as `crd.projectcalico.org/v1`, or as `projectcalico.org/v3` when the Calico API server is installed. With `groups: [...]` the rule reads both. In live mode the first group the cluster serves is listed, so an object is never reported twice.
 
 ## Writing a rule, step by step
 
-1. Find the field. `kubectl explain widget.spec --recursive` or the CRD's
-   OpenAPI schema shows where the selector or name lives.
-2. Write the JSONPath. `kubectl get widget x -o jsonpath='{.spec.podSelector}'`
-   should print the value. For lists use `[*]`, e.g. `{.spec.rules[*].selector}`.
+1. Find the field. `kubectl explain widget.spec --recursive` or the CRD's OpenAPI schema shows where the selector or name lives.
+2. Write the JSONPath. `kubectl get widget x -o jsonpath='{.spec.podSelector}'` should print the value. For lists use `[*]`, e.g. `{.spec.rules[*].selector}`.
 3. Pick the syntax that matches the value's shape (table above).
 4. Lint it: `kubectl dangling rules lint my-rules.yaml`.
 5. Try it offline on a sample: `kubectl dangling -f sample.yaml --rules my-rules.yaml`.
 6. Add the resource to the ClusterRole you run with (`get`, `list`).
 
-Findings from your rule use the rule `id` as the check id, so they can be
-suppressed like any other (`dangling.io/ignore: "widget-pod-selector"`).
+Findings from your rule use the rule `id` as the check id, so they can be suppressed like any other (`dangling.io/ignore: "widget-pod-selector"`).

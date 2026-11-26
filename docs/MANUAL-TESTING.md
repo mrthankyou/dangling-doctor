@@ -1,12 +1,8 @@
 # Testing kubectl-dangling by hand on minikube
 
-This guide takes about 10 minutes. You deploy a small app with four
-deliberate mistakes, watch the tool find them, replay Reddit's Pi Day upgrade,
-fix everything and get a clean run.
+This guide takes about 10 minutes. You deploy a small app with four deliberate mistakes, watch the tool find them, replay Reddit's Pi Day upgrade, fix everything and get a clean run.
 
-The tool is built and run **inside a pod in the minikube VM**
-(`hack/dev-vm.sh`), so no Go toolchain or modules touch your Mac. That pod
-has cluster-admin on minikube, so the tool sees the whole cluster.
+The tool is built and run **inside a pod in the minikube VM** (`hack/dev-vm.sh`), so no Go toolchain or modules touch your Mac. That pod has cluster-admin on minikube, so the tool sees the whole cluster.
 
 All commands run from the repository root.
 
@@ -18,10 +14,7 @@ make vm-up                      # creates namespace dangling-dev with the builde
 hack/dev-vm.sh dangling version # builds and prints: kubectl-dangling dev
 ```
 
-`hack/dev-vm.sh dangling <args>` copies the source into the pod, builds it,
-and runs `kubectl-dangling <args>` there. The exit code is passed through.
-When it is not 0, kubectl also prints `command terminated with exit code N`
-on stderr; that line comes from `kubectl exec`, not from the tool.
+`hack/dev-vm.sh dangling <args>` copies the source into the pod, builds it, and runs `kubectl-dangling <args>` there. The exit code is passed through. When it is not 0, kubectl also prints `command terminated with exit code N` on stderr; that line comes from `kubectl exec`, not from the tool.
 
 ## 1. A clean cluster is clean
 
@@ -29,9 +22,7 @@ on stderr; that line comes from `kubectl exec`, not from the tool.
 hack/dev-vm.sh dangling
 ```
 
-Expected: `No dangling references found.`, exit code 0 (`echo $?`).
-minikube's own system objects should produce no findings. If they do, that's a
-false positive, so please note it.
+Expected: `No dangling references found.`, exit code 0 (`echo $?`). minikube's own system objects should produce no findings. If they do, that's a false positive, so please note it.
 
 ## 2. Deploy the broken demo
 
@@ -62,8 +53,7 @@ BROKEN    Service/dangling-demo/shop              spec.selector                 
 
 Check that:
 - the PodDisruptionBudget (which is correct) is **not** listed;
-- there is **one** secret-ref finding on the Deployment, not one per Pod or
-  ReplicaSet.
+- there is **one** secret-ref finding on the Deployment, not one per Pod or ReplicaSet.
 
 Try the other output formats and the namespace filter:
 
@@ -75,8 +65,7 @@ hack/dev-vm.sh dangling -o sarif | head -30
 
 ## 3. Replay the Pi Day upgrade
 
-On a 1.23 cluster the control-plane node still carried the `master` label.
-Put it on the minikube node to recreate that state:
+On a 1.23 cluster the control-plane node still carried the `master` label. Put it on the minikube node to recreate that state:
 
 ```sh
 kubectl label node minikube node-role.kubernetes.io/master=
@@ -90,9 +79,7 @@ Expected:
 BROKEN    BGPPeer/dangling-demo-route-reflectors  spec.peerSelector  Node: has(node-role.kubernetes.io/master)  matches 1 node today but none after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane [upgrade-label-removed]
 ```
 
-`--current-version` is needed only because minikube really runs a newer
-version. On a real cluster it comes from the API server. Without it you get a
-warning that 1.24 is not newer than the current version.
+`--current-version` is needed only because minikube really runs a newer version. On a real cluster it comes from the API server. Without it you get a warning that 1.24 is not newer than the current version.
 
 Remove the label again:
 
@@ -108,8 +95,7 @@ No cluster access: manifests come in on stdin.
 cat examples/demo/10-app.yaml | hack/dev-vm.sh dangling -f -
 ```
 
-Expected: the same three app findings. `--assume-external Secret` makes the
-Secret finding go away, as you would want when Secrets come from a vault:
+Expected: the same three app findings. `--assume-external Secret` makes the Secret finding go away, as you would want when Secrets come from a vault:
 
 ```sh
 cat examples/demo/10-app.yaml | hack/dev-vm.sh dangling -f - --assume-external Secret
@@ -138,9 +124,7 @@ hack/dev-vm.sh dangling snapshot > /tmp/snap.json
 grep -c demo-only /tmp/snap.json          # 0 after step 6: Secret values are never stored
 ```
 
-A snapshot lets offline checks resolve against the real cluster's objects.
-Inside the pod, the repository is at `/src`, so to use a snapshot there,
-put it in the repo first:
+A snapshot lets offline checks resolve against the real cluster's objects. Inside the pod, the repository is at `/src`, so to use a snapshot there, put it in the repo first:
 
 ```sh
 cp /tmp/snap.json ./snap.json
@@ -180,8 +164,7 @@ kubectl -n kube-system create serviceaccount kubectl-dangling
 hack/dev-vm.sh dangling --as system:serviceaccount:kube-system:kubectl-dangling
 ```
 
-Expected: the same findings as before and no `cannot list` warnings. Now take
-Secrets away and see the tool degrade gracefully instead of failing:
+Expected: the same findings as before and no `cannot list` warnings. Now take Secrets away and see the tool degrade gracefully instead of failing:
 
 ```sh
 kubectl get clusterrole kubectl-dangling-reader -o json \
@@ -189,8 +172,7 @@ kubectl get clusterrole kubectl-dangling-reader -o json \
 hack/dev-vm.sh dangling --as system:serviceaccount:kube-system:kubectl-dangling -n dangling-demo
 ```
 
-Expected: a `cannot list secrets` warning. Any Secret references are reported
-as INFO "not checked" rather than BROKEN.
+Expected: a `cannot list secrets` warning. Any Secret references are reported as INFO "not checked" rather than BROKEN.
 
 ## 9. Automated tests
 
@@ -199,8 +181,7 @@ make test          # unit, golden and race tests (~1 min)
 make integration   # end-to-end against minikube itself (~10 s)
 ```
 
-The integration test creates and removes its own namespaces, CRD, RBAC and
-a temporary node label.
+The integration test creates and removes its own namespaces, CRD, RBAC and a temporary node label.
 
 ## 10. Clean up
 
@@ -214,8 +195,7 @@ make vm-down       # removes the builder pod, its module cache and its cluster-a
 
 ## Optional: run the binary on your Mac as a kubectl plugin
 
-This compiles the dependencies into a binary that then runs **on your host**.
-Skip it if you want third-party code to stay inside the VM.
+This compiles the dependencies into a binary that then runs **on your host**. Skip it if you want third-party code to stay inside the VM.
 
 ```sh
 hack/dev-vm.sh run 'CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o bin/kubectl-dangling ./cmd/kubectl-dangling'
