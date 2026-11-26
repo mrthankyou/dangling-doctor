@@ -139,6 +139,10 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 			filter[ns] = true
 		}
 		if ref.NamespaceSelector != nil {
+			if reason, bad := r.inv.Unlisted[model.NamespaceGK]; bad {
+				return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
+					Reason: fmt.Sprintf("not checked: the namespace selector needs Namespace objects, which could not be read (%s)", reason)}
+			}
 			matched := r.inv.Namespaces().Match(ref.NamespaceSelector, nil)
 			if len(matched) == 0 && len(ref.Namespaces) == 0 {
 				check := ref.Check
@@ -171,27 +175,31 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 	matches := ix.Match(ref.Selector, filter)
 	count := len(matches)
 	required := ref.Selector.RequiredKeys()
+	// Targets are known when the inventory is a whole cluster (or the
+	// manifests brought some), and the search stays inside what was listed.
+	targetsKnown := (r.inv.Authoritative || ix.Len() > 0) && r.covered(target, filter)
 
-	// Upgrade simulation.
+	// Upgrade check.
 	if p := r.opts.Plan; p != nil && !p.NoOp() {
 		removed := p.Removed(target.Kind)
-		targetsKnown := r.inv.Authoritative || ix.Len() > 0
 		if len(removed) > 0 && targetsKnown && count > 0 {
 			if after := r.simulated(target, ix, removed).Count(ref.Selector, filter); after == 0 {
-				f := &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelRemoved, Severity: model.Broken, Matches: count,
-					Reason: fmt.Sprintf("matches %d %s today but none after upgrading to %s: %s",
-						count, pluralN(target, count), p.Target, describeChanges(required, removed, "is removed in"))}
-				if ref.Soft {
-					f.Severity = model.Risky
-				}
-				return f
+				return r.upgradeFinding(ref, count, fmt.Sprintf("matches %d %s today but none after upgrading to %s: %s",
+					count, pluralN(target, count), p.Target, describeChanges(required, removed, "is removed in")))
 			}
 		}
 		if len(removed) > 0 && !targetsKnown {
 			if hit := intersect(required, removed); len(hit) > 0 {
-				return &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelRemoved, Severity: model.Broken,
-					Reason: "will match nothing after upgrading to " + p.Target.String() + ": " + describeChanges(hit, removed, "is removed in")}
+				return r.upgradeFinding(ref, 0, "will match nothing after upgrading to "+p.Target.String()+": "+describeChanges(hit, removed, "is removed in"))
 			}
+		}
+	}
+	// Deprecated labels are worth reporting whether or not the targets are known.
+	if p := r.opts.Plan; p != nil && (count > 0 || !targetsKnown) {
+		dep := p.Deprecated(target.Kind)
+		if hit := intersect(required, dep); len(hit) > 0 {
+			return &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelDeprec, Severity: model.Risky, Matches: count,
+				Reason: describeChanges(hit, dep, "is deprecated since")}
 		}
 	}
 
@@ -200,15 +208,11 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 		if hit := intersect(required, upgrade.RemovedEver(r.opts.Changes, target.Kind)); len(hit) > 0 {
 			reason += "; " + describeChanges(hit, upgrade.RemovedEver(r.opts.Changes, target.Kind), "was removed in")
 		}
-		return r.miss(ref, target, ref.Check, reason)
-	}
-
-	if p := r.opts.Plan; p != nil {
-		dep := p.Deprecated(target.Kind)
-		if hit := intersect(required, dep); len(hit) > 0 {
-			return &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelDeprec, Severity: model.Risky, Matches: count,
-				Reason: describeChanges(hit, dep, "is deprecated since")}
+		if ns, partial := r.inv.Partial[target]; partial && !r.covered(target, filter) {
+			return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
+				Reason: fmt.Sprintf("not checked: %s objects could only be listed in namespace %s (%s)", target.Kind, ns, reason)}
 		}
+		return r.miss(ref, target, ref.Check, reason)
 	}
 
 	if count == 1 && r.opts.Risky && !ref.Soft {
@@ -216,6 +220,38 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 			Reason: fmt.Sprintf("selector matches only one %s (%s)", strings.ToLower(target.Kind), matches[0].Group)}
 	}
 	return nil
+}
+
+// covered reports whether every namespace the search reaches was listed.
+// A kind is only partly listed when a cluster-wide LIST was forbidden and
+// the loader fell back to one namespace.
+func (r *resolver) covered(target schema.GroupKind, filter map[string]bool) bool {
+	ns, partial := r.inv.Partial[target]
+	if !partial {
+		return true
+	}
+	if filter == nil {
+		return false
+	}
+	for n := range filter {
+		if n != ns {
+			return false
+		}
+	}
+	return true
+}
+
+// upgradeFinding builds an upgrade-label-removed finding with the severity
+// the reference allows: optional terms and risky rules are RISKY.
+func (r *resolver) upgradeFinding(ref model.Reference, matches int, reason string) *model.Finding {
+	f := &model.Finding{Ref: ref, Check: extract.CheckUpgradeLabelRemoved, Severity: model.Broken, Matches: matches, Reason: reason}
+	switch {
+	case ref.Soft:
+		f.Severity = model.Risky
+	case ref.MissSeverity != "":
+		f.Severity = ref.MissSeverity
+	}
+	return f
 }
 
 func pluralN(k schema.GroupKind, n int) string {
@@ -312,6 +348,10 @@ func (r *resolver) name(ref model.Reference) *model.Finding {
 	}
 
 	if obj == nil {
+		if ns, partial := r.inv.Partial[target]; partial && ref.Namespace != ns {
+			return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
+				Reason: fmt.Sprintf("not checked: %s objects could only be listed in namespace %s", target.Kind, ns)}
+		}
 		if ref.Check == extract.CheckStorageClassRef && r.pvHasClass(ref.Name) {
 			return nil // static provisioning: PVs carry the class name, no StorageClass object needed
 		}
@@ -322,6 +362,9 @@ func (r *resolver) name(ref model.Reference) *model.Finding {
 		return r.miss(ref, target, ref.Check, reason)
 	}
 
+	if t, _, _ := unstructured.NestedString(obj.Raw, "spec", "type"); t == "ExternalName" {
+		return nil // ExternalName Services usually have no ports; the backend port is used on the external host
+	}
 	if ref.Port != nil && target == model.ServiceGK {
 		ports, _, _ := unstructured.NestedSlice(obj.Raw, "spec", "ports")
 		var have []string

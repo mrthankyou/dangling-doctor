@@ -154,7 +154,7 @@ func FromLabelSelector(ls *metav1.LabelSelector) (*Requirements, error) {
 	}
 	m := FromMap(ls.MatchLabels)
 	for _, e := range ls.MatchExpressions {
-		r, err := newRequirement(e.Key, e.Key, string(e.Operator), e.Values)
+		r, err := newRequirement(e.Key, e.Key, string(e.Operator), e.Values, labelOps)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +168,7 @@ func FromLabelSelector(ls *metav1.LabelSelector) (*Requirements, error) {
 func FromNodeSelectorTerm(t corev1.NodeSelectorTerm) (*Requirements, error) {
 	m := &Requirements{}
 	for _, e := range t.MatchExpressions {
-		r, err := newRequirement(e.Key, e.Key, string(e.Operator), e.Values)
+		r, err := newRequirement(e.Key, e.Key, string(e.Operator), e.Values, nodeOps)
 		if err != nil {
 			return nil, err
 		}
@@ -178,7 +178,7 @@ func FromNodeSelectorTerm(t corev1.NodeSelectorTerm) (*Requirements, error) {
 		if e.Key != "metadata.name" {
 			return nil, fmt.Errorf("unsupported matchFields key %q", e.Key)
 		}
-		r, err := newRequirement(model.NodeNameKey, "metadata.name", string(e.Operator), e.Values)
+		r, err := newRequirement(model.NodeNameKey, "metadata.name", string(e.Operator), e.Values, fieldOps)
 		if err != nil {
 			return nil, err
 		}
@@ -187,11 +187,21 @@ func FromNodeSelectorTerm(t corev1.NodeSelectorTerm) (*Requirements, error) {
 	return m, nil
 }
 
-func newRequirement(key, display, operator string, values []string) (requirement, error) {
+// Operators the API server accepts in each kind of selector.
+var (
+	labelOps = map[op]bool{opIn: true, opNotIn: true, opExists: true, opDoesNotExist: true}
+	nodeOps  = map[op]bool{opIn: true, opNotIn: true, opExists: true, opDoesNotExist: true, opGt: true, opLt: true}
+	fieldOps = map[op]bool{opIn: true, opNotIn: true}
+)
+
+func newRequirement(key, display, operator string, values []string, allowed map[op]bool) (requirement, error) {
 	if key == "" {
 		return requirement{}, fmt.Errorf("selector requirement has an empty key")
 	}
 	r := requirement{key: key, display: display, op: op(operator), values: append([]string(nil), values...)}
+	if _, known := nodeOps[r.op]; known && !allowed[r.op] {
+		return r, fmt.Errorf("operator %s is not allowed here (on %q)", operator, display)
+	}
 	sort.Strings(r.values)
 	switch r.op {
 	case opIn, opNotIn:
@@ -231,6 +241,9 @@ func And(parts ...model.Matcher) model.Matcher {
 	}
 	return andMatcher(ms)
 }
+
+// None matches nothing. Kubernetes gives empty node selector terms this meaning.
+func None() model.Matcher { return orMatcher(nil) }
 
 // Or matches when any part matches. Or() of nothing matches nothing.
 func Or(parts ...model.Matcher) model.Matcher {

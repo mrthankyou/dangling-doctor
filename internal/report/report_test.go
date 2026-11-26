@@ -191,3 +191,12 @@ func TestDisplay(t *testing.T) {
 		t.Errorf("Display = %q", r.Display())
 	}
 }
+
+func TestRegressionSARIFAbsolutePathsAreFileURIs(t *testing.T) {
+	if got := fileURI("deploy/app.yaml"); got != "deploy/app.yaml" {
+		t.Errorf("relative: %q", got)
+	}
+	if got := fileURI("/work/my repo/app.yaml"); got != "file:///work/my%20repo/app.yaml" {
+		t.Errorf("absolute: %q", got)
+	}
+}

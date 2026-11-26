@@ -158,11 +158,17 @@ func LoadLive(ctx context.Context, c *Clients, inv *inventory.Inventory, opts Li
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			objs, err := listAll(ctx, c, j, "", pageSize)
+			partial := false
 			if err != nil && apierrors.IsForbidden(err) && j.namespaced && opts.Namespace != "" {
 				objs, err = listAll(ctx, c, j, opts.Namespace, pageSize)
+				partial = err == nil
 			}
 			mu.Lock()
 			defer mu.Unlock()
+			if partial {
+				inv.Partial[j.gk] = opts.Namespace
+				inv.Warnings = append(inv.Warnings, fmt.Sprintf("cannot list %s in all namespaces; listed namespace %s only", j.gvr.Resource, opts.Namespace))
+			}
 			if err != nil {
 				reason := "list failed: " + err.Error()
 				if apierrors.IsForbidden(err) {

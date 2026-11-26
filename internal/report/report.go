@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -215,7 +216,7 @@ func SARIF(w io.Writer, fs []model.Finding, o Options) error {
 		}
 		loc := sarifLocation{LogicalLocations: []sarifLogical{{FullyQualifiedName: f.Ref.Owner.ID(), Kind: "resource"}}}
 		if s := f.Ref.Owner.Source; s != nil && s.File != "" && !strings.HasPrefix(s.File, "<") {
-			loc.PhysicalLocation = &sarifPhysical{ArtifactLocation: sarifArtifact{URI: filepath.ToSlash(s.File)}}
+			loc.PhysicalLocation = &sarifPhysical{ArtifactLocation: sarifArtifact{URI: fileURI(s.File)}}
 			if s.Line > 0 {
 				loc.PhysicalLocation.Region = &sarifRegion{StartLine: s.Line}
 			}
@@ -245,4 +246,14 @@ func SARIF(w io.Writer, fs []model.Finding, o Options) error {
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	return enc.Encode(log)
+}
+
+// fileURI turns a path into a SARIF artifact URI: relative paths stay
+// relative (GitHub resolves them against the repository root), absolute
+// paths become file:// URIs.
+func fileURI(path string) string {
+	if !filepath.IsAbs(path) {
+		return filepath.ToSlash(path)
+	}
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
 }

@@ -398,7 +398,7 @@ metadata: {name: badtype, namespace: default}
 spec: {podSelector: "app=web"}
 `
 	expect(t, run(t, rs, testutil.Cluster(t, y), resolve.Options{}),
-		"BROKEN must-select Widget/default/empty spec.podSelector",
+		"RISKY must-select Widget/default/empty spec.podSelector",
 		"BROKEN owner-ref Widget/default/miss spec.configName",
 		"BROKEN selector-parse-error Widget/default/badtype spec.podSelector",
 		"RISKY must-select Widget/default/miss spec.podSelector",
@@ -455,4 +455,34 @@ func TestShippedRulesAreValid(t *testing.T) {
 			t.Errorf("shipped rules are missing %s", id)
 		}
 	}
+}
+
+func TestRegressionNullSelectorValuesAreUnset(t *testing.T) {
+	y := cluster + `
+apiVersion: crd.projectcalico.org/v1
+kind: IPPool
+metadata: {name: p}
+spec: {cidr: 10.0.0.0/16, nodeSelector: null}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: c, namespace: default}
+spec: {endpointSelector: null}
+---
+apiVersion: crd.projectcalico.org/v1
+kind: BGPPeer
+metadata: {name: b}
+spec: {node: null, filters: [null]}
+`
+	expect(t, run(t, builtin(t), testutil.Cluster(t, y), resolve.Options{}))
+}
+
+func TestRegressionEmptyMeansNoneHonoursSeverity(t *testing.T) {
+	rs, err := parse(t, `
+- {id: w, resource: {group: example.com, kind: Widget, scope: Namespaced}, path: "{.spec.sel}", syntax: k8s-matchlabels, emptyMeans: none, severity: risky, target: {kind: Pod}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := cluster + "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: e, namespace: default}\nspec: {sel: {}}\n"
+	expect(t, run(t, rs, testutil.Cluster(t, y), resolve.Options{}), "RISKY w Widget/default/e spec.sel")
 }

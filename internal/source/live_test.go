@@ -1,11 +1,13 @@
 package source
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -203,5 +205,27 @@ func TestLoadLiveForbidden(t *testing.T) {
 	}
 	if len(inv.Warnings) == 0 {
 		t.Error("a forbidden list should produce a warning")
+	}
+}
+
+func TestRegressionForbiddenFallbackIsMarkedPartial(t *testing.T) {
+	c, _ := fakeClients(t, map[string]bool{"secrets": true})
+	inv := inventory.New()
+	if err := LoadLive(context.Background(), c, inv, LiveOptions{Namespace: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if inv.Partial[model.SecretGK] != "shop" {
+		t.Errorf("a namespace-only fallback must be recorded as partial: %v", inv.Partial)
+	}
+	var buf bytes.Buffer
+	if err := WriteSnapshot(inv, &buf, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	back := inventory.New()
+	if err := LoadSnapshot(back, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if back.Partial[model.SecretGK] != "shop" {
+		t.Error("partial kinds must survive a snapshot round trip")
 	}
 }

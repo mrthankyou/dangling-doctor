@@ -70,6 +70,8 @@ func TestFromLabelSelectorErrors(t *testing.T) {
 		{"DoesNotExist with values", expr("a", "DoesNotExist", "x"), "takes no values"},
 		{"unknown operator", expr("a", "Equals", "x"), "unknown selector operator"},
 		{"empty key", expr("", "Exists"), "empty key"},
+		{"Gt is only for node affinity", expr("a", "Gt", "1"), "not allowed here"},
+		{"Lt is only for node affinity", expr("a", "Lt", "1"), "not allowed here"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -119,9 +121,10 @@ func TestFromNodeSelectorTerm(t *testing.T) {
 	}
 
 	for name, term := range map[string]corev1.NodeSelectorTerm{
-		"unsupported field":   {MatchFields: []corev1.NodeSelectorRequirement{nodeReq("metadata.uid", "In", "x")}},
-		"Gt needs an integer": {MatchExpressions: []corev1.NodeSelectorRequirement{nodeReq("cpus", "Gt", "many")}},
-		"Gt needs one value":  {MatchExpressions: []corev1.NodeSelectorRequirement{nodeReq("cpus", "Gt", "1", "2")}},
+		"unsupported field":                    {MatchFields: []corev1.NodeSelectorRequirement{nodeReq("metadata.uid", "In", "x")}},
+		"Gt needs an integer":                  {MatchExpressions: []corev1.NodeSelectorRequirement{nodeReq("cpus", "Gt", "many")}},
+		"Gt needs one value":                   {MatchExpressions: []corev1.NodeSelectorRequirement{nodeReq("cpus", "Gt", "1", "2")}},
+		"matchFields allows only In and NotIn": {MatchFields: []corev1.NodeSelectorRequirement{nodeReq("metadata.name", "Exists")}},
 	} {
 		if _, err := FromNodeSelectorTerm(term); err == nil {
 			t.Errorf("%s: expected an error", name)

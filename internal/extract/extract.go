@@ -295,6 +295,15 @@ func (e *extractor) container(o *model.Object, p string, env []corev1.EnvVar, en
 
 func isTrue(b *bool) bool { return b != nil && *b }
 
+func contains(list []int, v int) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
 // nodeScheduling checks nodeSelector and required nodeAffinity together: a
 // pod needs one node that satisfies the nodeSelector AND at least one term.
 func (e *extractor) nodeScheduling(o *model.Object, base string, spec *corev1.PodSpec) {
@@ -314,6 +323,7 @@ func (e *extractor) nodeScheduling(o *model.Object, base string, spec *corev1.Po
 		reqPath := base + "." + requiredNodeAffinityField
 		parentPath = reqPath
 		var terms []model.Matcher
+		var empty []int
 		for i, t := range required.NodeSelectorTerms {
 			m, err := selector.FromNodeSelectorTerm(t)
 			if err != nil {
@@ -321,12 +331,31 @@ func (e *extractor) nodeScheduling(o *model.Object, base string, spec *corev1.Po
 					FieldPath: fmt.Sprintf("%s.nodeSelectorTerms[%d]", reqPath, i)}, nil, err)
 				return
 			}
+			if m.Empty() {
+				// "A null or empty node selector term matches no objects."
+				empty = append(empty, i)
+				terms = append(terms, selector.None())
+				continue
+			}
 			terms = append(terms, m)
+		}
+		if len(empty) == len(terms) {
+			e.add(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, FieldPath: reqPath,
+				FixedSeverity: model.Broken, FixedReason: "every nodeSelectorTerm is empty, and an empty term matches no nodes: the pod cannot be scheduled"})
+			return
+		}
+		for _, i := range empty {
+			e.add(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, Soft: true,
+				FieldPath:     fmt.Sprintf("%s.nodeSelectorTerms[%d]", reqPath, i),
+				FixedSeverity: model.Risky, FixedReason: "this nodeSelectorTerm is empty, and an empty term matches no nodes (the other terms still apply)"})
 		}
 		e.sel(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, FieldPath: reqPath},
 			selector.And(nodeSel, selector.Or(terms...)), nil)
 		if len(terms) > 1 {
 			for i, t := range terms {
+				if contains(empty, i) {
+					continue
+				}
 				e.sel(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, Soft: true, ParentPath: reqPath,
 					FieldPath: fmt.Sprintf("%s.nodeSelectorTerms[%d]", reqPath, i)}, selector.And(nodeSel, t), nil)
 			}
@@ -346,6 +375,13 @@ func (e *extractor) nodeScheduling(o *model.Object, base string, spec *corev1.Po
 func (e *extractor) podAffinityTerms(o *model.Object, check, base string, required []corev1.PodAffinityTerm, preferred []corev1.WeightedPodAffinityTerm) {
 	emit := func(path string, t corev1.PodAffinityTerm, soft bool) {
 		if t.LabelSelector == nil {
+			// "If it's null, this PodAffinityTerm matches with no Pods." For a
+			// required affinity term that means the pod can never be placed;
+			// for anti-affinity or a preferred term it is merely a no-op.
+			if check == CheckPodAffinity && !soft {
+				e.add(model.Reference{Check: check, Owner: o, Target: model.PodGK, FieldPath: path + ".labelSelector",
+					FixedSeverity: model.Broken, FixedReason: "labelSelector is not set, so this required term matches no pods: the pod cannot be scheduled"})
+			}
 			return
 		}
 		r := model.Reference{Check: check, Owner: o, Target: model.PodGK, FieldPath: path + ".labelSelector", Soft: soft,

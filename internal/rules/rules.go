@@ -310,7 +310,8 @@ func (r *Rule) Extract(inv *inventory.Inventory) []model.Reference {
 			var values []interface{}
 			for _, set := range results {
 				for _, v := range set {
-					if v.IsValid() && v.CanInterface() {
+					// null means "not set", the same as an absent field.
+					if v.IsValid() && v.CanInterface() && v.Interface() != nil {
 						values = append(values, v.Interface())
 					}
 				}
@@ -435,6 +436,9 @@ func (r *Rule) selector(ref *model.Reference, v interface{}) bool {
 	if m.Empty() {
 		if r.EmptyMeans == "none" {
 			ref.FixedSeverity = model.Broken
+			if r.Severity == "risky" {
+				ref.FixedSeverity = model.Risky
+			}
 			ref.FixedReason = "selector is empty, which selects nothing for this resource"
 			return true
 		}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -24,7 +25,14 @@ type snapshotFile struct {
 	ServerVersion string                   `json:"serverVersion,omitempty"`
 	CreatedAt     string                   `json:"createdAt,omitempty"`
 	Unlisted      []snapshotUnlisted       `json:"unlisted,omitempty"`
+	Partial       []snapshotPartial        `json:"partial,omitempty"`
 	Objects       []map[string]interface{} `json:"objects"`
+}
+
+type snapshotPartial struct {
+	Group     string `json:"group"`
+	Kind      string `json:"kind"`
+	Namespace string `json:"namespace"`
 }
 
 type snapshotUnlisted struct {
@@ -46,8 +54,11 @@ func WriteSnapshot(inv *inventory.Inventory, w io.Writer, now time.Time) error {
 	for _, o := range inv.All() {
 		s.Objects = append(s.Objects, o.Raw)
 	}
-	for _, k := range sortedUnlisted(inv) {
+	for _, k := range sortedKeys(inv.Unlisted) {
 		s.Unlisted = append(s.Unlisted, snapshotUnlisted{k.Group, k.Kind, inv.Unlisted[k]})
+	}
+	for _, k := range sortedKeys(inv.Partial) {
+		s.Partial = append(s.Partial, snapshotPartial{k.Group, k.Kind, inv.Partial[k]})
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", " ")
@@ -75,20 +86,19 @@ func LoadSnapshot(inv *inventory.Inventory, r io.Reader) error {
 	for _, u := range s.Unlisted {
 		inv.Unlisted[schema.GroupKind{Group: u.Group, Kind: u.Kind}] = u.Reason
 	}
+	for _, pk := range s.Partial {
+		inv.Partial[schema.GroupKind{Group: pk.Group, Kind: pk.Kind}] = pk.Namespace
+	}
 	inv.ServerVersion = s.ServerVersion
 	inv.Authoritative = true
 	return nil
 }
 
-func sortedUnlisted(inv *inventory.Inventory) []schema.GroupKind {
-	var ks []schema.GroupKind
-	for k := range inv.Unlisted {
+func sortedKeys(m map[schema.GroupKind]string) []schema.GroupKind {
+	ks := make([]schema.GroupKind, 0, len(m))
+	for k := range m {
 		ks = append(ks, k)
 	}
-	for i := 1; i < len(ks); i++ {
-		for j := i; j > 0 && ks[j].String() < ks[j-1].String(); j-- {
-			ks[j], ks[j-1] = ks[j-1], ks[j]
-		}
-	}
+	sort.Slice(ks, func(i, j int) bool { return ks[i].String() < ks[j].String() })
 	return ks
 }

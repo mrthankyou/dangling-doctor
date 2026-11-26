@@ -23,6 +23,9 @@ type Inventory struct {
 	ServerVersion string
 	// Unlisted records kinds that could not be read (for example forbidden).
 	Unlisted map[schema.GroupKind]string
+	// Partial records kinds that could only be listed in one namespace
+	// (cluster-wide LIST forbidden); the value is that namespace.
+	Partial map[schema.GroupKind]string
 	// Warnings collected while loading.
 	Warnings []string
 
@@ -35,6 +38,7 @@ func New() *Inventory {
 	return &Inventory{
 		objs:     map[schema.GroupKind]map[string]*model.Object{},
 		Unlisted: map[schema.GroupKind]string{},
+		Partial:  map[schema.GroupKind]string{},
 		generic:  map[schema.GroupKind]*Index{},
 	}
 }
