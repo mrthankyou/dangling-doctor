@@ -212,8 +212,26 @@ func (inv *Inventory) Controller(o *model.Object) *model.Object {
 // template of its own (a Deployment for its ReplicaSets), so o's template
 // is covered by it. An operator's custom resource is not such a controller.
 func (inv *Inventory) WorkloadController(o *model.Object) *model.Object {
-	if c := inv.Controller(o); c != nil && model.PodTemplatePath(c.GK()) != nil {
+	if c := inv.Controller(o); c != nil && TemplatePath(c) != nil {
 		return c
+	}
+	return nil
+}
+
+// TemplatePath returns where an object keeps its pod template, or nil. For
+// built-in kinds it is model.PodTemplatePath. A custom resource counts when
+// it has the usual workload shape, spec.template.spec.containers (Argo
+// Rollouts, OpenKruise CloneSets, ...).
+func TemplatePath(o *model.Object) []string {
+	k := o.GK()
+	if p := model.PodTemplatePath(k); p != nil {
+		return p
+	}
+	if _, builtin := model.Namespaced(k); builtin {
+		return nil
+	}
+	if c, found, _ := unstructured.NestedSlice(o.Raw, "spec", "template", "spec", "containers"); found && len(c) > 0 {
+		return []string{"spec", "template"}
 	}
 	return nil
 }
@@ -267,11 +285,14 @@ func (inv *Inventory) Pods() *Index {
 		ts = append(ts, &Target{Namespace: o.Namespace, Name: o.Name, Labels: o.Labels, Group: inv.Top(o).ID(), Obj: o})
 	}
 	for _, k := range inv.Kinds() {
-		path := model.PodTemplatePath(k)
-		if len(path) == 0 { // not a workload, or Pod itself
-			continue
+		if _, builtin := model.Namespaced(k); k == model.PodGK || (builtin && model.PodTemplatePath(k) == nil) {
+			continue // Pods are above; other built-in kinds have no template
 		}
 		for _, o := range inv.List(k) {
+			path := TemplatePath(o)
+			if len(path) == 0 { // not a workload
+				continue
+			}
 			// A template of an object a controller owns (an old ReplicaSet
 			// of a Deployment, a CronJob's Job) is covered by the
 			// controller's own template; old revisions run no pods. A

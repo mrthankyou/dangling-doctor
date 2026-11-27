@@ -98,7 +98,15 @@ Exit codes: **0** clean, **1** BROKEN found (or RISKY with `--fail-on risky`), *
 | Pods, Services, Secrets, ConfigMaps, ServiceAccounts, PVCs, Roles | BROKEN (unless `--assume-external`) | BROKEN |
 | Nodes, Namespaces, StorageClass, PriorityClass, RuntimeClass, IngressClass, ClusterRole | INFO | BROKEN |
 
-Workload templates count as pods, so a Service in a chart matches its Deployment even though no Pod exists. With `--target-version` and no Nodes loaded, a selector that needs a removed label is still reported as BROKEN. That is how the Reddit configuration is caught in CI.
+Workload templates count as pods, so a Service in a chart matches its Deployment even though no Pod exists. Custom resources shaped like workloads (`spec.template.spec.containers`, e.g. Argo Rollouts) count too.
+
+Some targets are made at runtime, and the manifests show it. A miss is then INFO, with the reason, instead of BROKEN:
+
+- a Secret, when a Role or ClusterRole in the manifests lets a ServiceAccount create Secrets in that namespace (webhook certificate Jobs);
+- pods, when one may create pods or workloads there (operators like Longhorn's manager), when the selector requires a value that is the name of a custom resource in the namespace (`operator.prometheus.io/name: <Prometheus>`), or when the manifests hold workloads, but none in that namespace (kube-prometheus-stack's Services for `kube-system` control-plane pods);
+- Roles the API server creates in every cluster (`extension-apiserver-authentication-reader`).
+
+None of this applies with `--snapshot` or live, where the cluster says what exists. With `--target-version` and no Nodes loaded, a selector that needs a removed label is still reported as BROKEN. That is how the Reddit configuration is caught in CI.
 
 When `-f` and `--snapshot` are combined, only the manifests are reported on; the snapshot is what they are resolved against. Take the snapshot with the same `--rules` you check with: references to a CRD kind the snapshot never listed are INFO, with a warning. If your read access is limited to one namespace, `kubectl dangling snapshot -n <namespace>` lists namespaced kinds there. A snapshot stores Secret and ConfigMap *names only*, but other objects in full (pod specs can contain literal environment values), so handle it like `kubectl get -o yaml` output.
 
@@ -167,6 +175,7 @@ make vm-up          # once: create the builder pod
 make test           # unit, golden and race tests
 make integration    # end-to-end against the minikube cluster
 make golden         # regenerate golden files after an intended output change
+make charts         # render ~45 public Helm charts in the pod and check each (needs network)
 make vm-down        # remove the builder pod
 ```
 

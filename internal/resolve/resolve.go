@@ -34,6 +34,8 @@ type resolver struct {
 	opts Options
 	sim  map[schema.GroupKind]*inventory.Index
 	done map[string]*model.Finding // by owner + field path: the finding a reference produced
+
+	creators map[schema.GroupKind]map[string]string // see creator
 }
 
 // Resolve returns the findings for refs, sorted.
@@ -132,7 +134,9 @@ func (r *resolver) one(ref model.Reference) *model.Finding {
 }
 
 // miss builds the finding for a reference that resolves to nothing.
-func (r *resolver) miss(ref model.Reference, target schema.GroupKind, check, reason string) *model.Finding {
+// elsewhere, if set, says why the target is probably created outside the
+// manifests; the miss is then INFO.
+func (r *resolver) miss(ref model.Reference, target schema.GroupKind, check, reason, elsewhere string) *model.Finding {
 	if r.opts.AssumeExternal[strings.ToLower(target.Kind)] {
 		return nil
 	}
@@ -142,6 +146,9 @@ func (r *resolver) miss(ref model.Reference, target schema.GroupKind, check, rea
 		f.Severity = model.Info
 		f.Reason = fmt.Sprintf("not checked: %s objects come from the cluster; pass --snapshot or run against a cluster (%s)",
 			target.Kind, reason)
+	case elsewhere != "":
+		f.Severity = model.Info
+		f.Reason = fmt.Sprintf("not checked: %s (%s)", elsewhere, reason)
 	case ref.Soft:
 		f.Severity = model.Risky
 		f.Reason += " (this term is optional, so nothing is blocked)"
@@ -192,7 +199,7 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 				nsRef := ref
 				nsRef.Target, nsRef.Selector = model.NamespaceGK, ref.NamespaceSelector
 				nsRef.NamespaceSelector = nil
-				return r.miss(nsRef, model.NamespaceGK, check, "namespace selector matches no namespaces")
+				return r.miss(nsRef, model.NamespaceGK, check, "namespace selector matches no namespaces", "")
 			}
 			for _, t := range matched {
 				filter[t.Name] = true
@@ -268,7 +275,7 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 			return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
 				Reason: fmt.Sprintf("not checked: %s objects could only be listed in namespace %s (%s)", target.Kind, ns, reason)}
 		}
-		return r.miss(ref, target, ref.Check, reason)
+		return r.miss(ref, target, ref.Check, reason, r.elsewhere(ref, target, filter))
 	}
 
 	if count == 1 && r.opts.Risky && !ref.Soft {
@@ -477,7 +484,7 @@ func (r *resolver) name(ref model.Reference) *model.Finding {
 		if ref.Namespace != "" {
 			reason += " in namespace " + ref.Namespace
 		}
-		return r.miss(ref, target, ref.Check, reason)
+		return r.miss(ref, target, ref.Check, reason, r.elsewhere(ref, target, nil))
 	}
 
 	if t, _, _ := unstructured.NestedString(obj.Raw, "spec", "type"); t == "ExternalName" {

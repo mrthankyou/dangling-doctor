@@ -1,6 +1,7 @@
 package resolve_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mrthankyou/kubectl-dangling/internal/model"
@@ -163,4 +164,111 @@ spec:
 	expect(t, run(t, testutil.Cluster(t, y), resolve.Options{}),
 		"BROKEN ingress-backend Ingress/shop/old spec.backend",
 		"BROKEN ingress-backend Ingress/shop/old spec.rules[0].http.paths[0].backend")
+}
+
+// Real-chart patterns (ingress-nginx, kube-prometheus-stack, metrics-server,
+// Argo Rollouts): references the manifests show are satisfied at runtime.
+func TestManifestsCreatedElsewhere(t *testing.T) {
+	certgen := `
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: admission, namespace: ingress}
+rules: [{apiGroups: [""], resources: [secrets], verbs: [get, create]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: admission, namespace: ingress}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: admission}
+subjects: [{kind: ServiceAccount, name: admission, namespace: ingress}]
+`
+	ctrl := deploy("ctrl", "ingress", "{app: ctrl}", "volumes: [{name: cert, secret: {secretName: admission}}]")
+	vol := "spec.template.spec.volumes[0].secret.secretName"
+	tests := []struct {
+		name, yaml string
+		want       []string
+	}{
+		{"secret a bound Role may create", certgen + ctrl, []string{"INFO secret-ref Deployment/ingress/ctrl " + vol}},
+		{"no such Role: still BROKEN", ctrl, []string{"BROKEN secret-ref Deployment/ingress/ctrl " + vol}},
+		{"Role not bound: still BROKEN", strings.SplitN(certgen, "---", 2)[0] + ctrl, []string{"BROKEN secret-ref Deployment/ingress/ctrl " + vol}},
+		{"Service in a namespace without workloads", `
+apiVersion: v1
+kind: Service
+metadata: {name: etcd, namespace: kube-system}
+spec: {selector: {component: etcd}}
+` + deploy("web", "monitoring", "{app: web}", ""), []string{"INFO service-selector Service/kube-system/etcd spec.selector"}},
+		{"typo next to workloads: still BROKEN", `
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: monitoring}
+spec: {selector: {app: wbe}}
+` + deploy("web", "monitoring", "{app: web}", ""), []string{"BROKEN service-selector Service/monitoring/web spec.selector"}},
+		{"selector names an operator's resource", `
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata: {name: main, namespace: monitoring}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prom, namespace: monitoring}
+spec: {selector: {operator.prometheus.io/name: main}}
+` + deploy("web", "monitoring", "{app: web}", ""), []string{"INFO service-selector Service/monitoring/prom spec.selector"}},
+		{"bootstrap Role", `
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: auth, namespace: kube-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: extension-apiserver-authentication-reader}
+subjects: [{kind: ServiceAccount, name: ms, namespace: kube-system}]
+`, []string{"INFO rolebinding-roleref RoleBinding/kube-system/auth roleRef"}},
+		{"Argo Rollout template is a pod target", `
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: web, namespace: shop}
+spec:
+  template:
+    metadata: {labels: {app: web}}
+    spec: {containers: [{name: c, image: x}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: shop}
+spec: {selector: {app: web}}
+`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			expect(t, run(t, testutil.Manifests(t, tt.yaml), resolve.Options{}), tt.want...)
+		})
+	}
+	// With a cluster or snapshot none of this applies.
+	expect(t, run(t, testutil.Cluster(t, certgen+ctrl), resolve.Options{}), "BROKEN secret-ref Deployment/ingress/ctrl "+vol)
+}
+
+// Longhorn: the manager's Role may create pods, so pod selectors that match
+// nothing in the manifests may match its pods at runtime.
+func TestManifestsPodCreators(t *testing.T) {
+	y := `
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: mgr, namespace: lh}
+rules: [{apiGroups: [""], resources: [pods, secrets], verbs: ["*"]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: mgr, namespace: lh}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: mgr}
+subjects: [{kind: ServiceAccount, name: mgr, namespace: lh}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: im, namespace: lh}
+spec: {selector: {component: instance-manager}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: other, namespace: elsewhere}
+spec: {selector: {app: wbe}}
+` + deploy("mgr", "lh", "{app: mgr}", "") + deploy("web", "elsewhere", "{app: web}", "")
+	expect(t, run(t, testutil.Manifests(t, y), resolve.Options{}),
+		"INFO service-selector Service/lh/im spec.selector",
+		"BROKEN service-selector Service/elsewhere/other spec.selector")
 }
