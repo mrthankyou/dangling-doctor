@@ -42,26 +42,15 @@ func Resolve(inv *inventory.Inventory, refs []model.Reference, opts Options) []m
 	var out []model.Finding
 	for i := range refs {
 		ref := refs[i]
-		parent, hasParent := r.done[refKey(ref.Owner, ref.ParentPath)]
-		hasParent = hasParent && ref.ParentPath != ""
-		// A BROKEN parent explains its children.
-		if hasParent && parent.Severity == model.Broken {
-			continue
+		var parent *model.Finding
+		if ref.ParentPath != "" {
+			parent = r.done[refKey(ref.Owner, ref.ParentPath)]
+		}
+		if parent != nil && parent.Severity == model.Broken {
+			continue // hidden whatever it says (see hides); skip the lookup
 		}
 		f := r.one(ref)
-		if f == nil {
-			continue
-		}
-		// An INFO parent means the children cannot be looked up either;
-		// verdicts reached without a lookup (an empty term, a removed label)
-		// still stand.
-		if hasParent && parent.Severity == model.Info && f.Severity == model.Info {
-			continue
-		}
-		// A RISKY parent says nothing about its children, but a child that
-		// inherits the same upgrade problem (a deprecated nodeSelector label
-		// is part of every term) would only repeat it.
-		if hasParent && parent.Severity == model.Risky && parent.Check == f.Check && strings.HasPrefix(f.Check, "upgrade-label-") {
+		if f == nil || (parent != nil && hides(parent, f)) {
 			continue
 		}
 		r.done[refKey(ref.Owner, ref.FieldPath)] = f
@@ -69,6 +58,38 @@ func Resolve(inv *inventory.Inventory, refs []model.Reference, opts Options) []m
 	}
 	Sort(out)
 	return out
+}
+
+// hides reports whether a parent finding already says what a child
+// finding would. Children are the parts of a parent reference (one
+// nodeSelectorTerm of the required node affinity, a preferred term under
+// the nodeSelector or required affinity); they are reported only when they
+// add something:
+//
+//	parent                    | child hidden
+//	--------------------------+-------------------------------------------
+//	BROKEN (any check)        | always: fix the parent first
+//	INFO (not checked)        | INFO children; verdicts reached without a
+//	                          | lookup (empty term, removed label) stay
+//	RISKY upgrade-label-*     | children with the same upgrade check (a
+//	                          | deprecated nodeSelector label is in every
+//	                          | term); other children stay
+//	RISKY other (one match)   | never: a dead term is news
+//	no finding                | never
+func hides(parent, child *model.Finding) bool {
+	switch parent.Severity {
+	case model.Broken:
+		return true
+	case model.Info:
+		return child.Severity == model.Info
+	case model.Risky:
+		return isUpgradeCheck(parent.Check) && child.Check == parent.Check
+	}
+	return false
+}
+
+func isUpgradeCheck(c string) bool {
+	return c == extract.CheckUpgradeLabelRemoved || c == extract.CheckUpgradeLabelDeprec
 }
 
 func refKey(o *model.Object, path string) string {
