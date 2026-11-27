@@ -83,26 +83,51 @@ func (r *resolver) hasPods(ns string) bool {
 }
 
 // operatorFor returns a custom resource in the namespaces whose name is a
-// value the selector requires (operators label their pods with the name of
-// the resource they were made for: operator.prometheus.io/name,
-// strimzi.io/cluster, ...).
+// value the selector requires under a key that names the resource's kind
+// or API group (operators label their pods with the name of the resource
+// they were made for: operator.prometheus.io/name, alertmanager,
+// strimzi.io/cluster, ...). A resource that merely shares a name with an
+// app (a Certificate "web" next to app: web) does not count.
 func (r *resolver) operatorFor(m model.Matcher, namespaces map[string]bool) *model.Object {
-	values := map[string]bool{}
-	for _, p := range m.RequiredPairs() {
-		values[p[1]] = true
-	}
-	if len(values) == 0 {
+	pairs := m.RequiredPairs()
+	if len(pairs) == 0 {
 		return nil
 	}
 	for _, o := range r.inv.All() {
 		if _, known := model.Namespaced(o.GK()); known || !namespaces[o.Namespace] {
 			continue
 		}
-		if values[o.Name] {
-			return o
+		for _, p := range pairs {
+			if p[1] == o.Name && keyNames(p[0], o.GK()) {
+				return o
+			}
 		}
 	}
 	return nil
+}
+
+// keyNames reports whether a label key refers to kind k: the key contains
+// the kind (ignoring case and punctuation: thanos-ruler, ThanosRuler), or
+// its prefix is the API group or a parent domain of it (strimzi.io for
+// kafka.strimzi.io).
+func keyNames(key string, k schema.GroupKind) bool {
+	if strings.Contains(alnum(key), alnum(k.Kind)) {
+		return true
+	}
+	prefix, _, found := strings.Cut(key, "/")
+	return found && prefix != "" && (k.Group == prefix || strings.HasSuffix(k.Group, "."+prefix))
+}
+
+func alnum(s string) string {
+	return strings.Map(func(c rune) rune {
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+			return c
+		case c >= 'A' && c <= 'Z':
+			return c + 'a' - 'A'
+		}
+		return -1
+	}, s)
 }
 
 // creatable lists, per kind of target, the resources whose create
@@ -185,6 +210,9 @@ func (r *resolver) findCreators(resources []schema.GroupResource) map[string]str
 				continue
 			}
 			sns, _ := s["namespace"].(string)
+			if sns == "" {
+				sns = b.Namespace
+			}
 			sname, _ := s["name"].(string)
 			out[ns] = fmt.Sprintf("the manifests let ServiceAccount %s/%s create %s (%s)", sns, sname, res, b.ID())
 		}

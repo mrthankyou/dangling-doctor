@@ -142,8 +142,10 @@ while read -r name chart ns flags; do
     done | tee -a "$OUT/unexpected.$$"
 done <<<"$charts"
 
-unexpected=$((unexpected + $(grep -c UNEXPECTED "$OUT/unexpected.$$" 2>/dev/null || true)))
+n=$(grep -c UNEXPECTED "$OUT/unexpected.$$" 2>/dev/null)
+unexpected=$((unexpected + ${n:-0}))
 rm -f "$OUT/unexpected.$$"
 echo
 echo "$checked charts checked, $failed did not render, $unexpected unexpected BROKEN findings or errors"
+[ "$checked" -gt 0 ] || { echo "no chart rendered: check the network"; exit 2; }
 [ "$unexpected" -eq 0 ]

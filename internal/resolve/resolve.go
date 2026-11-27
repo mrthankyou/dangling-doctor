@@ -275,7 +275,15 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 			return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
 				Reason: fmt.Sprintf("not checked: %s objects could only be listed in namespace %s (%s)", target.Kind, ns, reason)}
 		}
-		return r.miss(ref, target, ref.Check, reason, r.elsewhere(ref, target, filter))
+		elsewhere := ""
+		if other := elsewhereMatches(ix.Match(ref.Selector, nil), filter); other != "" {
+			// The selector does match, in the wrong namespace: a mistake
+			// the manifests prove, whatever else may create targets.
+			reason += "; it matches " + plural(target) + " in namespace " + other
+		} else {
+			elsewhere = r.elsewhere(ref, target, filter)
+		}
+		return r.miss(ref, target, ref.Check, reason, elsewhere)
 	}
 
 	if count == 1 && r.opts.Risky && !ref.Soft {
@@ -287,6 +295,23 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 			Reason: fmt.Sprintf("selector matches only one %s (%s)", strings.ToLower(target.Kind), matches[0].Group)}
 	}
 	return nil
+}
+
+// elsewhereMatches lists the namespaces of matches outside filter, or "".
+func elsewhereMatches(matches []*inventory.Target, filter map[string]bool) string {
+	if filter == nil {
+		return ""
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, t := range matches {
+		if !filter[t.Namespace] && !seen[t.Namespace] {
+			seen[t.Namespace] = true
+			out = append(out, t.Namespace)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ", ")
 }
 
 // covered reports whether every namespace the search reaches was listed.
