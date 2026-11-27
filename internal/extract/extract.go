@@ -345,17 +345,19 @@ func (e *extractor) nodeScheduling(o *model.Object, base string, spec *corev1.Po
 	}
 
 	parentPath := ""
-	if required != nil && len(required.NodeSelectorTerms) > 0 {
-		reqPath := base + "." + requiredNodeAffinityField
-		parentPath = reqPath
-		var terms []model.Matcher
-		var empty []int
+	reqPath := base + "." + requiredNodeAffinityField
+	var terms []model.Matcher
+	var empty []int
+	if required != nil {
 		for i, t := range required.NodeSelectorTerms {
 			m, err := selector.FromNodeSelectorTerm(t)
 			if err != nil {
+				// Report the bad term; nodeSelector and the preferred terms
+				// are still checked below, without the required affinity.
 				e.sel(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK,
 					FieldPath: fmt.Sprintf("%s.nodeSelectorTerms[%d]", reqPath, i)}, nil, err)
-				return
+				terms = nil
+				break
 			}
 			if m.Empty() {
 				// "A null or empty node selector term matches no objects."
@@ -365,18 +367,21 @@ func (e *extractor) nodeScheduling(o *model.Object, base string, spec *corev1.Po
 			}
 			terms = append(terms, m)
 		}
+	}
+	if len(terms) > 0 {
+		parentPath = reqPath
 		if len(empty) == len(terms) {
 			e.add(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, FieldPath: reqPath,
 				FixedSeverity: model.Broken, FixedReason: "every nodeSelectorTerm is empty, and an empty term matches no nodes: the pod cannot be scheduled"})
 			return
 		}
+		e.sel(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, FieldPath: reqPath},
+			selector.And(nodeSel, selector.Or(terms...)), nil)
 		for _, i := range empty {
-			e.add(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, Soft: true,
+			e.add(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, Soft: true, ParentPath: reqPath,
 				FieldPath:     fmt.Sprintf("%s.nodeSelectorTerms[%d]", reqPath, i),
 				FixedSeverity: model.Risky, FixedReason: "this nodeSelectorTerm is empty, and an empty term matches no nodes (the other terms still apply)"})
 		}
-		e.sel(model.Reference{Check: CheckNodeAffinity, Owner: o, Target: model.NodeGK, FieldPath: reqPath},
-			selector.And(nodeSel, selector.Or(terms...)), nil)
 		if len(terms) > 1 {
 			for i, t := range terms {
 				if contains(empty, i) {

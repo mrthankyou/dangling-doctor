@@ -297,20 +297,26 @@ func (o orMatcher) String() string {
 	return joinMatchers(o, " OR ")
 }
 
-// RequiredKeys of an OR are the keys every branch requires.
+// RequiredKeys of an OR are the keys every branch requires. Branches that
+// match nothing (None) are left out: they can never be the matching branch.
 func (o orMatcher) RequiredKeys() []string {
-	if len(o) == 0 {
-		return nil
-	}
 	count := map[string]int{}
+	live := 0
 	for _, m := range o {
+		if n, ok := m.(orMatcher); ok && len(n) == 0 {
+			continue
+		}
+		live++
 		for _, k := range m.RequiredKeys() {
 			count[k]++
 		}
 	}
+	if live == 0 {
+		return nil
+	}
 	var keys []string
 	for k, n := range count {
-		if n == len(o) {
+		if n == live {
 			keys = append(keys, k)
 		}
 	}

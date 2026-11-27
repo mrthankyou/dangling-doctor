@@ -33,23 +33,34 @@ type resolver struct {
 	inv  *inventory.Inventory
 	opts Options
 	sim  map[schema.GroupKind]*inventory.Index
-	done map[string]bool // owner + field path of references that produced a finding
+	done map[string]*model.Finding // by owner + field path: the finding a reference produced
 }
 
 // Resolve returns the findings for refs, sorted.
 func Resolve(inv *inventory.Inventory, refs []model.Reference, opts Options) []model.Finding {
-	r := &resolver{inv: inv, opts: opts, sim: map[schema.GroupKind]*inventory.Index{}, done: map[string]bool{}}
+	r := &resolver{inv: inv, opts: opts, sim: map[schema.GroupKind]*inventory.Index{}, done: map[string]*model.Finding{}}
 	var out []model.Finding
 	for i := range refs {
 		ref := refs[i]
-		if ref.ParentPath != "" && r.done[refKey(ref.Owner, ref.ParentPath)] {
+		parent, hasParent := r.done[refKey(ref.Owner, ref.ParentPath)]
+		hasParent = hasParent && ref.ParentPath != ""
+		// A BROKEN parent explains its children. An INFO parent means they
+		// cannot be looked up either, though verdicts reached without a
+		// lookup (an empty term) still stand.
+		if hasParent && (parent.Severity == model.Broken || (parent.Severity == model.Info && ref.FixedReason == "")) {
 			continue
 		}
 		f := r.one(ref)
 		if f == nil {
 			continue
 		}
-		r.done[refKey(ref.Owner, ref.FieldPath)] = true
+		// A RISKY parent says nothing about its children, but a child that
+		// inherits the same problem (a deprecated nodeSelector label is part
+		// of every term) would only repeat it.
+		if hasParent && parent.Severity == model.Risky && parent.Check == f.Check {
+			continue
+		}
+		r.done[refKey(ref.Owner, ref.FieldPath)] = f
 		out = append(out, *f)
 	}
 	Sort(out)
@@ -71,7 +82,7 @@ func Sort(fs []model.Finding) {
 			return x < y
 		}
 		if a.Ref.FieldPath != b.Ref.FieldPath {
-			return a.Ref.FieldPath < b.Ref.FieldPath
+			return naturalLess(a.Ref.FieldPath, b.Ref.FieldPath)
 		}
 		return a.Check < b.Check
 	})
@@ -120,8 +131,8 @@ func plural(k schema.GroupKind) string {
 	if strings.HasSuffix(kind, "s") {
 		return kind + "es"
 	}
-	if strings.HasSuffix(kind, "y") {
-		return kind[:len(kind)-1] + "ies"
+	if strings.HasSuffix(kind, "y") && len(kind) > 1 && !strings.ContainsRune("aeiou", rune(kind[len(kind)-2])) {
+		return kind[:len(kind)-1] + "ies" // policy → policies, but gateway → gateways
 	}
 	return kind + "s"
 }
@@ -181,7 +192,9 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 	required := ref.Selector.RequiredKeys()
 	// Targets are known when the inventory is a whole cluster (or the
 	// manifests brought some), and the search stays inside what was listed.
-	targetsKnown := (r.inv.Authoritative || ix.Len() > 0) && r.covered(target, filter)
+	// Manifests that include a few cluster-provided objects (a Node) do not
+	// describe all of them.
+	targetsKnown := (r.inv.Authoritative || (ix.Len() > 0 && !model.InfraKinds[target])) && r.covered(target, filter)
 
 	// Upgrade check.
 	if p := r.opts.Plan; p != nil && !p.NoOp() {
@@ -189,7 +202,7 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 		if len(removed) > 0 && targetsKnown && count > 0 {
 			if after := r.simulated(target, ix, removed).Count(ref.Selector, filter); after == 0 {
 				return r.upgradeFinding(ref, count, fmt.Sprintf("matches %d %s today but none after upgrading to %s: %s",
-					count, pluralN(target, count), p.Target, describeChanges(required, removed, "is removed in")))
+					count, pluralN(target, count), p.Target, describeChanges(mentioned(ref.Selector, required, removed), removed, "is removed in")))
 			}
 		}
 		if len(removed) > 0 && !targetsKnown {
@@ -212,6 +225,20 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 		if hit := intersect(required, upgrade.RemovedEver(r.opts.Changes, target.Kind)); len(hit) > 0 {
 			reason += "; " + describeChanges(hit, upgrade.RemovedEver(r.opts.Changes, target.Kind), "was removed in")
 		}
+		if ref.NamespaceSelector != nil && !r.inv.Authoritative {
+			// Manifests: namespaces without a Namespace object have unknown
+			// labels, so the selector may well pick them.
+			unknown := map[string]bool{}
+			for _, t := range ix.Targets() {
+				if r.inv.Get(model.NamespaceGK, "", t.Namespace) == nil {
+					unknown[t.Namespace] = true
+				}
+			}
+			if len(unknown) > 0 && ix.Count(ref.Selector, unknown) > 0 {
+				return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
+					Reason: "not checked: matching pods exist in namespaces whose labels are unknown (no Namespace manifest); pass --snapshot or run against a cluster (" + reason + ")"}
+			}
+		}
 		if ns, partial := r.inv.Partial[target]; partial && !r.covered(target, filter) {
 			return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
 				Reason: fmt.Sprintf("not checked: %s objects could only be listed in namespace %s (%s)", target.Kind, ns, reason)}
@@ -220,6 +247,10 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 	}
 
 	if count == 1 && r.opts.Risky && !ref.Soft {
+		if (ref.Check == extract.CheckPodAntiAffinity || ref.Check == extract.CheckTopologySpread) &&
+			matches[0].Group == r.inv.Top(ref.Owner).ID() {
+			return nil // matching only its own pods is what these selectors are for
+		}
 		return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Risky, Matches: 1,
 			Reason: fmt.Sprintf("selector matches only one %s (%s)", strings.ToLower(target.Kind), matches[0].Group)}
 	}
@@ -296,6 +327,58 @@ func intersect(keys []string, changes map[string]upgrade.Change) []string {
 // describeChanges explains the label changes behind a finding. keys are the
 // labels the selector needs; if none of them is in changes (the selector
 // reaches them through an OR), every change is listed.
+// mentioned adds to required the changed labels a selector names anywhere
+// (an OR of terms has no required keys), so the reason names only labels
+// the selector actually uses.
+func mentioned(m model.Matcher, required []string, changes map[string]upgrade.Change) []string {
+	out := append([]string(nil), required...)
+	src := m.String()
+	seen := map[string]bool{}
+	for _, k := range required {
+		seen[k] = true
+	}
+	var extra []string
+	for k := range changes {
+		if !seen[k] && strings.Contains(src, k) {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	return append(out, extra...)
+}
+
+// naturalLess orders strings with digit runs compared as numbers, so
+// "containers[2]" sorts before "containers[10]".
+func naturalLess(a, b string) bool {
+	for a != "" && b != "" {
+		da, db := digits(a), digits(b)
+		if da > 0 && db > 0 {
+			na, nb := strings.TrimLeft(a[:da], "0"), strings.TrimLeft(b[:db], "0")
+			if len(na) != len(nb) {
+				return len(na) < len(nb)
+			}
+			if na != nb {
+				return na < nb
+			}
+			a, b = a[da:], b[db:]
+			continue
+		}
+		if a[0] != b[0] {
+			return a[0] < b[0]
+		}
+		a, b = a[1:], b[1:]
+	}
+	return len(a) < len(b)
+}
+
+func digits(s string) int {
+	n := 0
+	for n < len(s) && s[n] >= '0' && s[n] <= '9' {
+		n++
+	}
+	return n
+}
+
 func describeChanges(keys []string, changes map[string]upgrade.Change, verb string) string {
 	hit := intersect(keys, changes)
 	if len(hit) == 0 {

@@ -243,3 +243,25 @@ func TestRegressionGenerateNameIsLoaded(t *testing.T) {
 		t.Errorf("objects %v, warnings %v", inv.All(), inv.Warnings)
 	}
 }
+
+func TestRegressionGenerateNameDefaultNamespace(t *testing.T) {
+	inv := inventory.New()
+	y := "apiVersion: v1\nkind: Pod\nmetadata: {generateName: t-, namespace: default}\nspec: {}\n---\napiVersion: v1\nkind: Pod\nmetadata: {generateName: t-}\nspec: {}\n"
+	if err := LoadFiles(inv, []string{"-"}, FileOptions{Stdin: strings.NewReader(y)}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(inv.List(model.PodGK)); n != 2 {
+		t.Errorf("want 2 pods, got %d", n)
+	}
+}
+
+func TestRegressionContentOnSeparatorLine(t *testing.T) {
+	inv := inventory.New()
+	y := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a, namespace: x}\n--- {apiVersion: v1, kind: ConfigMap, metadata: {name: b, namespace: x}}\n"
+	if err := LoadFiles(inv, []string{"-"}, FileOptions{Stdin: strings.NewReader(y)}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(inv.List(model.ConfigMapGK)); n != 2 {
+		t.Errorf("want 2 configmaps, got %d", n)
+	}
+}

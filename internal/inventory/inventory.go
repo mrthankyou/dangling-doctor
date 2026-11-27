@@ -216,6 +216,23 @@ func Finished(o *model.Object) bool {
 	return phase == "Succeeded" || phase == "Failed"
 }
 
+func jobFinished(o *model.Object) bool {
+	if o.GK() != (schema.GroupKind{Group: "batch", Kind: "Job"}) {
+		return false
+	}
+	conds, _, _ := unstructured.NestedSlice(o.Raw, "status", "conditions")
+	for _, c := range conds {
+		m, ok := c.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if t, _ := m["type"].(string); (t == "Complete" || t == "Failed") && m["status"] == "True" {
+			return true
+		}
+	}
+	return false
+}
+
 // Pods indexes pod-like targets: running Pods plus one "virtual pod" per
 // workload pod template. Targets sharing a top-level owner count once.
 func (inv *Inventory) Pods() *Index {
@@ -235,6 +252,13 @@ func (inv *Inventory) Pods() *Index {
 			continue
 		}
 		for _, o := range inv.List(k) {
+			// A template of an object a controller owns (an old ReplicaSet
+			// of a Deployment, a CronJob's Job) is covered by the
+			// controller's own template; old revisions run no pods. A
+			// finished Job's template runs no pods either.
+			if inv.Controller(o) != nil || jobFinished(o) {
+				continue
+			}
 			labels, _, _ := unstructured.NestedStringMap(o.Raw, append(append([]string{}, path...), "metadata", "labels")...)
 			if _, found, _ := unstructured.NestedMap(o.Raw, path...); !found {
 				continue

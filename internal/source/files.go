@@ -133,6 +133,9 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 				if gn, ok := meta["generateName"].(string); ok && gn != "" {
 					kind, _ := d.raw["kind"].(string)
 					ns, _ := meta["namespace"].(string)
+					if ns == "" {
+						ns = defNS // as the object will get below (harmless for cluster-scoped kinds)
+					}
 					id := kind + "/" + ns + "/" + gn
 					generated[id]++
 					meta["name"] = gn + "*"
@@ -213,7 +216,12 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 			line := sc.Text()
 			if line == "---" || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "---\t") {
 				flush()
-				continue
+				// "--- {apiVersion: v1, ...}": the document starts on the
+				// separator line itself.
+				line = strings.TrimSpace(line[3:])
+				if line == "" || strings.HasPrefix(line, "#") {
+					continue
+				}
 			}
 			trimmed := strings.TrimSpace(line)
 			if start == 0 && trimmed != "" && !strings.HasPrefix(trimmed, "#") {
