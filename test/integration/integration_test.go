@@ -75,6 +75,7 @@ func TestMain(m *testing.M) {
 		create := exec.Command("kind", "create", "cluster", "--name", name, "--kubeconfig", kubeconfig, "--wait", "120s")
 		create.Stdout, create.Stderr = os.Stdout, os.Stderr
 		if err := create.Run(); err != nil {
+			_ = exec.Command("kind", "delete", "cluster", "--name", name).Run() // a half-created cluster
 			fatal(fmt.Errorf("kind create cluster: %w", err))
 		}
 		cleanup = func() {

@@ -503,6 +503,18 @@ func (r *Rule) selector(ref *model.Reference, v interface{}) bool {
 		if err != nil {
 			return r.fail(ref, err)
 		}
+		if calico.MatchesNothingOnPurpose(s) {
+			return false // "!all()" is how Calico docs disable an IPPool or peering
+		}
+		if strings.Contains(s, "projectcalico.org/") {
+			// Calico adds labels such as projectcalico.org/namespace,
+			// /orchestrator and /serviceaccount to workload endpoints, and
+			// projectcalico.org/name to namespace profiles. They are not
+			// Kubernetes labels, so the selector cannot be checked here.
+			ref.FixedSeverity = model.Info
+			ref.FixedReason = "selector uses a Calico-generated projectcalico.org/ label, which cannot be checked against Kubernetes labels"
+			return true
+		}
 		m = parsed
 	case SyntaxMatchLabels:
 		raw, ok := v.(map[string]interface{})

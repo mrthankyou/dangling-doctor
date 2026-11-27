@@ -58,6 +58,12 @@ func visible(fs []model.Finding, o Options) []model.Finding {
 	return out
 }
 
+// cell collapses whitespace runs (a multi-line Calico selector, a tab in a
+// value) to one space, so every finding stays on one table row.
+func cell(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
 // Table writes the human-readable report.
 func Table(w io.Writer, fs []model.Finding, o Options) error {
 	vis := visible(fs, o)
@@ -70,7 +76,7 @@ func Table(w io.Writer, fs []model.Finding, o Options) error {
 			if f.Suppressed {
 				sev += " (suppressed)"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s [%s]\n", sev, f.Ref.Owner.ID(), f.Ref.FieldPath, f.Ref.Display(), f.Reason, f.Check)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s [%s]\n", sev, cell(f.Ref.Owner.ID()), cell(f.Ref.FieldPath), cell(f.Ref.Display()), cell(f.Reason), f.Check)
 		}
 		if err := tw.Flush(); err != nil {
 			return err

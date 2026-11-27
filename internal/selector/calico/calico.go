@@ -492,3 +492,16 @@ func (p *parser) parseSet() (map[string]bool, error) {
 		}
 	}
 }
+
+// MatchesNothingOnPurpose reports whether expr is a deliberate "match
+// nothing" selector: "!all()" (or "!global()"), with any spacing or
+// parentheses. Calico's docs use it to disable an IPPool or a peering.
+func MatchesNothingOnPurpose(expr string) bool {
+	s := strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '(' || r == ')' {
+			return -1
+		}
+		return r
+	}, expr)
+	return s == "!all" || s == "!global"
+}

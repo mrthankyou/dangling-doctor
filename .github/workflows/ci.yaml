@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
       - uses: golangci/golangci-lint-action@v8
-        with: { version: latest }
+        with: { version: latest, args: --build-tags integration }
 
   test:
     runs-on: ubuntu-latest

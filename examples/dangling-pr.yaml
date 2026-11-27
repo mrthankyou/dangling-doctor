@@ -31,22 +31,30 @@ jobs:
       - uses: azure/setup-helm@v4
 
       - name: Render and check
+        id: check
         run: |
           helm template my-release charts/my-app -n my-namespace > rendered.yaml
           # Secrets come from External Secrets in this example, so they are
           # not expected in the manifests.
+          set +e
           kubectl-dangling -f deploy/ -f rendered.yaml \
             --assume-external Secret \
             --target-version 1.33 \
             -o sarif > dangling.sarif
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 0 = clean, 1 = BROKEN findings (reported below), 2 = error.
+          if [ "$code" -ge 2 ]; then exit "$code"; fi
 
       - name: Upload to code scanning
-        if: always()
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: dangling.sarif
           category: kubectl-dangling
 
       - name: Fail on broken references
+        if: steps.check.outputs.code == '1'
         run: |
-          kubectl-dangling -f deploy/ -f rendered.yaml --assume-external Secret --target-version 1.33
+          echo "kubectl-dangling found BROKEN references; see the code scanning alerts."
+          exit 1

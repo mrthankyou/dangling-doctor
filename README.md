@@ -4,11 +4,11 @@ Find Kubernetes label selectors and name references that point to nothing, or th
 
 ```
 $ kubectl dangling --current-version 1.23 --target-version 1.24
-SEVERITY  KIND/NAMESPACE/NAME                     FIELD PATH                                   REFERENCE                                  REASON
-BROKEN    BGPPeer/dangling-demo-route-reflectors  spec.peerSelector                            Node: has(node-role.kubernetes.io/master)  matches 1 node today but none after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane [upgrade-label-removed]
-BROKEN    Deployment/dangling-demo/shop           spec.template.spec.containers[0].envFrom...  Secret/shop-db-credentials                 Secret "shop-db-credentials" not found in namespace dangling-demo [secret-ref]
-BROKEN    Ingress/dangling-demo/shop              spec.rules[0].http.paths[0].backend.service  Service/shop:8080                          Service "shop" has no port 8080 (it has 80/http) [ingress-backend]
-BROKEN    Service/dangling-demo/shop              spec.selector                                Pod: app=shpo                              selector matches no pods in namespace dangling-demo [service-selector]
+SEVERITY  KIND/NAMESPACE/NAME                     FIELD PATH                                                  REFERENCE                                  REASON
+BROKEN    BGPPeer/dangling-demo-route-reflectors  spec.peerSelector                                           Node: has(node-role.kubernetes.io/master)  matches 1 node today but none after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane [upgrade-label-removed]
+BROKEN    Deployment/dangling-demo/shop           spec.template.spec.containers[0].envFrom[0].secretRef.name  Secret/shop-db-credentials                 Secret "shop-db-credentials" not found in namespace dangling-demo [secret-ref]
+BROKEN    Ingress/dangling-demo/shop              spec.rules[0].http.paths[0].backend.service                 Service/shop:8080                          Service "shop" has no port 8080 (it has 80/http) [ingress-backend]
+BROKEN    Service/dangling-demo/shop              spec.selector                                               Pod: app=shpo                              selector matches no pods in namespace dangling-demo [service-selector]
 
 4 broken, 0 risky, 0 info.
 ```
@@ -154,6 +154,7 @@ The tools complement each other. kubent tells you which **APIs** disappear in an
 - Tolerations of removed taints (e.g. the `node-role.kubernetes.io/master` taint), RoleBinding subjects and Gateway API references are not checked yet.
 - The `node-role.kubernetes.io/master` removal in 1.24 was a kubeadm change. k3s and RKE2 keep the label, so it is not simulated when the server version says `+k3s` or `+rke2`. Offline, or for other distributions that keep it, override the data with `--label-changes`.
 - `topologyKey` values and StatefulSet `serviceName` are not checked.
+- Calico selectors on labels Calico generates itself (`projectcalico.org/namespace`, `/orchestrator`, `/serviceaccount`, `/name`) are reported as INFO, not checked. `!all()` is taken as a deliberate "match nothing" (Calico's way to disable a pool) and is not reported.
 - Node pools scaled to zero by an autoscaler make valid node selectors look BROKEN in live mode; suppress them.
 - SARIF locations point to the start of the YAML document, not the exact field.
 

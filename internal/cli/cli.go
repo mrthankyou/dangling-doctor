@@ -249,7 +249,11 @@ func (o *options) loadLive(ctx context.Context, inv *inventory.Inventory, rs []*
 			reason = r // the reasons are almost always the same ("list is forbidden")
 			break
 		}
-		return fmt.Errorf("could not list any of %d resource kinds (%s); check the permissions of the user you run as (deploy/clusterrole.yaml has the ones needed)", len(inv.Unlisted), reason)
+		hint := "check the permissions of the user you run as (deploy/clusterrole.yaml has the ones needed)"
+		if o.namespace == "" {
+			hint += ", or pass -n <namespace> if you can only read one namespace"
+		}
+		return fmt.Errorf("could not list any of %d resource kinds (%s); %s", len(inv.Unlisted), reason, hint)
 	}
 	return nil
 }
@@ -338,7 +342,11 @@ func (o *options) check(ctx context.Context) error {
 
 	// Upgrade plan. Label changes that a distribution does not make (k3s
 	// keeps the master label) are dropped when the distribution is known.
-	changes = upgrade.ForDistribution(changes, upgrade.Distribution(inv.ServerVersion))
+	dist := upgrade.Distribution(o.currentVersion) // --current-version v1.23.5+k3s1
+	if dist == "" {
+		dist = upgrade.Distribution(inv.ServerVersion)
+	}
+	changes = upgrade.ForDistribution(changes, dist)
 	ropts := resolve.Options{Risky: o.risky, Changes: changes, AssumeExternal: map[string]bool{}}
 	for _, k := range o.assumeExternal {
 		ropts.AssumeExternal[strings.ToLower(strings.TrimSpace(k))] = true
@@ -405,6 +413,9 @@ func (o *options) check(ctx context.Context) error {
 	}
 	if err != nil {
 		return err
+	}
+	if n := len(inv.Unlisted); n > 0 {
+		fmt.Fprintf(o.stderr, "warning: results are incomplete: %d resource kinds could not be read (see the warnings above); references to them are INFO, and objects of those kinds were not checked\n", n)
 	}
 	s := report.Summarise(findings)
 	if s.Broken > 0 || (o.failOn == "risky" && s.Risky > 0) {
