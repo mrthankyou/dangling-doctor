@@ -157,6 +157,9 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 		if !known {
 			namespaced, known = scopes[o.GK()]
 		}
+		if !known {
+			namespaced, known = clusterScope(inv, o.GK())
+		}
 		switch {
 		case known && namespaced && o.Namespace == "":
 			setNamespace(o, defNS)
@@ -166,6 +169,17 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 		inv.Add(o)
 	}
 	return nil
+}
+
+// clusterScope tells a kind's scope from cluster objects (a snapshot)
+// already in the inventory.
+func clusterScope(inv *inventory.Inventory, k schema.GroupKind) (namespaced, known bool) {
+	for _, o := range inv.List(k) {
+		if o.Source == nil {
+			return o.Namespace != "", true
+		}
+	}
+	return false, false
 }
 
 func setNamespace(o *model.Object, ns string) {
@@ -214,6 +228,11 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 		for sc.Scan() {
 			lineNo++
 			line := sc.Text()
+			// "..." ends a document; the next one may follow without "---".
+			if line == "..." || strings.HasPrefix(line, "... ") || strings.HasPrefix(line, "...\t") {
+				flush()
+				continue
+			}
 			if line == "---" || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "---\t") {
 				flush()
 				// "--- {apiVersion: v1, ...}": the document starts on the
@@ -224,6 +243,9 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 				}
 			}
 			trimmed := strings.TrimSpace(line)
+			if start == 0 && strings.HasPrefix(line, "%") {
+				continue // a directive (%YAML 1.2) before "---"; not content
+			}
 			if start == 0 && trimmed != "" && !strings.HasPrefix(trimmed, "#") {
 				start = lineNo
 			}
@@ -246,11 +268,22 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 		if err := utiljson.Unmarshal(js, &v); err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", file, c.line, err)
 		}
+		src := &model.SourcePos{File: file, Line: c.line}
+		if arr, ok := v.([]interface{}); ok {
+			// A top-level array of objects (kubectl ... -o json | jq '.items').
+			for _, it := range arr {
+				if m, ok := it.(map[string]interface{}); ok {
+					if k, _ := m["kind"].(string); k != "" {
+						docs = append(docs, doc{m, src})
+					}
+				}
+			}
+			continue
+		}
 		raw, ok := v.(map[string]interface{})
 		if !ok {
 			continue
 		}
-		src := &model.SourcePos{File: file, Line: c.line}
 		kind, _ := raw["kind"].(string)
 		if items, isList := raw["items"].([]interface{}); isList && strings.HasSuffix(kind, "List") {
 			for _, it := range items {

@@ -171,15 +171,17 @@ func NewObject(raw map[string]interface{}, src *SourcePos) *Object {
 	meta, _ := raw["metadata"].(map[string]interface{})
 	o.Name, _ = meta["name"].(string)
 	o.Namespace, _ = meta["namespace"].(string)
-	o.Labels = stringMap(meta["labels"])
-	o.Annotations = stringMap(meta["annotations"])
+	o.Labels = StringMap(meta["labels"])
+	o.Annotations = StringMap(meta["annotations"])
 	if o.Kind == "" || o.Name == "" {
 		return nil
 	}
 	return o
 }
 
-func stringMap(v interface{}) map[string]string {
+// StringMap reads a label or annotation map, skipping values that are not
+// strings.
+func StringMap(v interface{}) map[string]string {
 	m, ok := v.(map[string]interface{})
 	if !ok {
 		return nil

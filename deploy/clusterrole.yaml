@@ -12,7 +12,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [pods, nodes, namespaces, services, serviceaccounts, secrets, configmaps,
-                persistentvolumeclaims, persistentvolumes]
+                persistentvolumeclaims, persistentvolumes, replicationcontrollers]
     verbs: [get, list]
   - apiGroups: [apps]
     resources: [deployments, statefulsets, daemonsets, replicasets]

@@ -44,20 +44,24 @@ func Resolve(inv *inventory.Inventory, refs []model.Reference, opts Options) []m
 		ref := refs[i]
 		parent, hasParent := r.done[refKey(ref.Owner, ref.ParentPath)]
 		hasParent = hasParent && ref.ParentPath != ""
-		// A BROKEN parent explains its children. An INFO parent means they
-		// cannot be looked up either, though verdicts reached without a
-		// lookup (an empty term) still stand.
-		if hasParent && (parent.Severity == model.Broken || (parent.Severity == model.Info && ref.FixedReason == "")) {
+		// A BROKEN parent explains its children.
+		if hasParent && parent.Severity == model.Broken {
 			continue
 		}
 		f := r.one(ref)
 		if f == nil {
 			continue
 		}
+		// An INFO parent means the children cannot be looked up either;
+		// verdicts reached without a lookup (an empty term, a removed label)
+		// still stand.
+		if hasParent && parent.Severity == model.Info && f.Severity == model.Info {
+			continue
+		}
 		// A RISKY parent says nothing about its children, but a child that
-		// inherits the same problem (a deprecated nodeSelector label is part
-		// of every term) would only repeat it.
-		if hasParent && parent.Severity == model.Risky && parent.Check == f.Check {
+		// inherits the same upgrade problem (a deprecated nodeSelector label
+		// is part of every term) would only repeat it.
+		if hasParent && parent.Severity == model.Risky && parent.Check == f.Check && strings.HasPrefix(f.Check, "upgrade-label-") {
 			continue
 		}
 		r.done[refKey(ref.Owner, ref.FieldPath)] = f
@@ -439,8 +443,14 @@ func (r *resolver) name(ref model.Reference) *model.Finding {
 			return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
 				Reason: fmt.Sprintf("not checked: %s objects could only be listed in namespace %s", target.Kind, ns)}
 		}
-		if ref.Check == extract.CheckStorageClassRef && r.pvHasClass(ref.Name) {
-			return nil // static provisioning: PVs carry the class name, no StorageClass object needed
+		if ref.Check == extract.CheckStorageClassRef {
+			if r.pvHasClass(ref.Name) {
+				return nil // static provisioning: PVs carry the class name, no StorageClass object needed
+			}
+			if reason, bad := r.inv.Unlisted[model.PVGK]; bad {
+				return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
+					Reason: fmt.Sprintf("not checked: no StorageClass %q, and PersistentVolumes, which may carry the class, could not be read (%s)", ref.Name, reason)}
+			}
 		}
 		reason := fmt.Sprintf("%s %q not found", target.Kind, ref.Name)
 		if ref.Namespace != "" {

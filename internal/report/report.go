@@ -269,5 +269,14 @@ func fileURI(path string) string {
 	if !filepath.IsAbs(path) {
 		return (&url.URL{Path: filepath.ToSlash(path)}).String()
 	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	return absFileURI(filepath.ToSlash(path))
+}
+
+// absFileURI builds a file URI from an absolute slash path. A Windows path
+// (C:/x) needs a leading slash, or the drive would read as the host.
+func absFileURI(p string) string {
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }

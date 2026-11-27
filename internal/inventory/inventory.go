@@ -191,9 +191,29 @@ func (inv *Inventory) Controller(o *model.Object) *model.Object {
 		kind, _ := ref["kind"].(string)
 		name, _ := ref["name"].(string)
 		gv, _ := schema.ParseGroupVersion(apiVersion)
-		if owner := inv.Get(schema.GroupKind{Group: gv.Group, Kind: kind}, o.Namespace, name); owner != nil {
+		gk := schema.GroupKind{Group: gv.Group, Kind: kind}
+		if g, legacy := model.LegacyGroups[gk]; legacy {
+			gk.Group = g
+		}
+		// A namespaced object's owner is in its namespace or cluster-scoped.
+		if owner := inv.Get(gk, o.Namespace, name); owner != nil {
 			return owner
 		}
+		if o.Namespace != "" {
+			if owner := inv.Get(gk, "", name); owner != nil {
+				return owner
+			}
+		}
+	}
+	return nil
+}
+
+// WorkloadController returns o's controller if that controller has a pod
+// template of its own (a Deployment for its ReplicaSets), so o's template
+// is covered by it. An operator's custom resource is not such a controller.
+func (inv *Inventory) WorkloadController(o *model.Object) *model.Object {
+	if c := inv.Controller(o); c != nil && model.PodTemplatePath(c.GK()) != nil {
+		return c
 	}
 	return nil
 }
@@ -256,13 +276,15 @@ func (inv *Inventory) Pods() *Index {
 			// of a Deployment, a CronJob's Job) is covered by the
 			// controller's own template; old revisions run no pods. A
 			// finished Job's template runs no pods either.
-			if inv.Controller(o) != nil || jobFinished(o) {
+			if inv.WorkloadController(o) != nil || jobFinished(o) {
 				continue
 			}
-			labels, _, _ := unstructured.NestedStringMap(o.Raw, append(append([]string{}, path...), "metadata", "labels")...)
-			if _, found, _ := unstructured.NestedMap(o.Raw, path...); !found {
+			tmpl, found, _ := unstructured.NestedMap(o.Raw, path...)
+			if !found {
 				continue
 			}
+			meta, _ := tmpl["metadata"].(map[string]interface{})
+			labels := model.StringMap(meta["labels"])
 			ts = append(ts, &Target{Namespace: o.Namespace, Name: o.Name, Labels: labels, Group: inv.Top(o).ID(), Obj: o})
 		}
 	}

@@ -277,7 +277,7 @@ func TestIgnoreFileDiscovery(t *testing.T) {
 }
 
 func TestRulesCommands(t *testing.T) {
-	r := cli(t, "", nil, "rules", "lint", "../../rules")
+	r := cli(t, "", nil, "rules", "lint", "--no-builtin-rules", "../../rules")
 	if r.code != 0 || !strings.HasPrefix(r.stdout, "ok: ") {
 		t.Errorf("shipped rules must lint clean: %+v", r)
 	}

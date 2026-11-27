@@ -97,7 +97,7 @@ func Builtin(inv *inventory.Inventory) []model.Reference {
 			e.pdb(o)
 		case model.PVCGK:
 			e.pvc(o)
-		case model.IngressGK:
+		case model.IngressGK, legacyIngressGK:
 			e.ingress(o)
 		case model.RoleBindingGK, model.ClusterRoleBindingGK:
 			e.roleBinding(o)
@@ -157,7 +157,7 @@ func (e *extractor) pullSecret(o *model.Object, path, ns, name string) {
 func (e *extractor) workload(o *model.Object, k schema.GroupKind) {
 	// Objects managed by a controller we also hold are checked through that
 	// controller's template, so one problem is one finding.
-	if e.inv.Controller(o) != nil {
+	if e.inv.WorkloadController(o) != nil {
 		return
 	}
 	if k == model.PodGK && inventory.Finished(o) {
@@ -181,6 +181,9 @@ func (e *extractor) workload(o *model.Object, k schema.GroupKind) {
 
 	if k != model.PodGK && k != model.CronJobGK {
 		if raw, found, _ := unstructured.NestedMap(o.Raw, "spec", "selector"); found {
+			if k == model.RCGK { // a plain label map
+				raw = map[string]interface{}{"matchLabels": raw}
+			}
 			var ls metav1.LabelSelector
 			r := model.Reference{Check: CheckWorkloadSelector, Owner: o, FieldPath: "spec.selector", Target: model.PodGK}
 			if err := convert(raw, &ls); err != nil {
@@ -528,7 +531,57 @@ func (e *extractor) pvc(o *model.Object) {
 	e.name(o, CheckStorageClassRef, "spec.storageClassName", model.StorageClassGK, "", sc)
 }
 
+// legacyIngressGK is the Ingress served before networking.k8s.io (removed
+// in 1.22). Old charts still carry it, and networking.k8s.io/v1beta1.
+var legacyIngressGK = schema.GroupKind{Group: "extensions", Kind: "Ingress"}
+
+// ingressV1beta1 reads the v1beta1 shape: serviceName/servicePort and
+// spec.backend.
+func (e *extractor) ingressV1beta1(o *model.Object) {
+	if cls, ok, _ := unstructured.NestedString(o.Raw, "spec", "ingressClassName"); ok {
+		e.name(o, CheckIngressClassRef, "spec.ingressClassName", model.IngressClassGK, "", cls)
+	}
+	backend := func(path string, b map[string]interface{}) {
+		name, _ := b["serviceName"].(string)
+		if name == "" {
+			return
+		}
+		r := model.Reference{Check: CheckIngressBackend, Owner: o, FieldPath: path, Target: model.ServiceGK,
+			Namespace: o.Namespace, Name: name}
+		switch p := b["servicePort"].(type) {
+		case string:
+			v := intstr.Parse(p)
+			r.Port = &v
+		case int64:
+			v := intstr.FromInt32(int32(p))
+			r.Port = &v
+		case float64:
+			v := intstr.FromInt32(int32(p))
+			r.Port = &v
+		}
+		e.add(r)
+	}
+	if b, ok, _ := unstructured.NestedMap(o.Raw, "spec", "backend"); ok {
+		backend("spec.backend", b)
+	}
+	rules, _, _ := unstructured.NestedSlice(o.Raw, "spec", "rules")
+	for i, rule := range rules {
+		rm, _ := rule.(map[string]interface{})
+		paths, _, _ := unstructured.NestedSlice(rm, "http", "paths")
+		for j, p := range paths {
+			pm, _ := p.(map[string]interface{})
+			if b, ok := pm["backend"].(map[string]interface{}); ok {
+				backend(fmt.Sprintf("spec.rules[%d].http.paths[%d].backend", i, j), b)
+			}
+		}
+	}
+}
+
 func (e *extractor) ingress(o *model.Object) {
+	if strings.HasSuffix(o.APIVersion, "/v1beta1") {
+		e.ingressV1beta1(o)
+		return
+	}
 	var ing networkingv1.Ingress
 	if err := convert(o.Raw, &ing); err != nil {
 		e.warn(o, err)

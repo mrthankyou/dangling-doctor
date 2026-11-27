@@ -171,7 +171,21 @@ output of "kubectl get -o yaml".`,
 			if err != nil {
 				return err
 			}
-			if err := rules.CheckUnique(rs); err != nil {
+			// The same check as `check` runs: ids must not clash with the
+			// built-in rules either (unless they are not loaded).
+			all := rs
+			if !o.noBuiltinRules {
+				b, err := rules.LoadFS(bundled.FS)
+				if err != nil {
+					return fmt.Errorf("built-in rules: %w", err)
+				}
+				b = append(b, rs...)
+				all = b
+			}
+			if err := rules.CheckUnique(all); err != nil {
+				if len(all) > len(rs) {
+					return fmt.Errorf("%w (pass --no-builtin-rules to lint the built-in rule files themselves)", err)
+				}
 				return err
 			}
 			fmt.Fprintf(o.stdout, "ok: %d rules\n", len(rs))

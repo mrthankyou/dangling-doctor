@@ -112,7 +112,9 @@ func LoadSnapshot(inv *inventory.Inventory, r io.Reader) error {
 		}
 	}
 	for _, u := range s.Unlisted {
-		inv.Unlisted[schema.GroupKind{Group: u.Group, Kind: u.Kind}] = u.Reason
+		k := schema.GroupKind{Group: u.Group, Kind: u.Kind}
+		inv.Unlisted[k] = u.Reason
+		inv.Warnings = append(inv.Warnings, fmt.Sprintf("snapshot: %s could not be read when the snapshot was taken: %s", groupKindName(k), u.Reason))
 	}
 	for _, pk := range s.Partial {
 		inv.Partial[schema.GroupKind{Group: pk.Group, Kind: pk.Kind}] = pk.Namespace
@@ -138,4 +140,11 @@ func sortedKeys(m map[schema.GroupKind]string) []schema.GroupKind {
 	}
 	sort.Slice(ks, func(i, j int) bool { return ks[i].String() < ks[j].String() })
 	return ks
+}
+
+func groupKindName(k schema.GroupKind) string {
+	if k.Group == "" {
+		return k.Kind
+	}
+	return k.Kind + "." + k.Group
 }

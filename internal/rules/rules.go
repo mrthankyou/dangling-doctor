@@ -18,6 +18,7 @@ import (
 	"k8s.io/client-go/util/jsonpath"
 	"sigs.k8s.io/yaml"
 
+	"github.com/mrthankyou/kubectl-dangling/internal/extract"
 	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
 	"github.com/mrthankyou/kubectl-dangling/internal/model"
 	"github.com/mrthankyou/kubectl-dangling/internal/selector"
@@ -162,6 +163,9 @@ func (r *Rule) compile() error {
 	default:
 		return fmt.Errorf("target.scope must be same, all or cluster")
 	}
+	if r.Target.Scope == "same" && r.Resource.Scope == "Cluster" {
+		return fmt.Errorf("target.scope same needs a namespaced resource; resource.scope is Cluster (use all or cluster)")
+	}
 	switch r.EmptyMeans {
 	case "":
 		r.EmptyMeans = "all"
@@ -271,9 +275,13 @@ func LoadPaths(paths []string) ([]*Rule, error) {
 	return out, nil
 }
 
-// CheckUnique rejects duplicate rule ids. Later rules do not silently win.
+// CheckUnique rejects duplicate rule ids and ids of built-in checks.
+// Later rules do not silently win.
 func CheckUnique(rs []*Rule) error {
 	seen := map[string]string{}
+	for _, c := range extract.BuiltinChecks {
+		seen[c[0]] = "the built-in checks"
+	}
 	for _, r := range rs {
 		if prev, dup := seen[r.ID]; dup {
 			return fmt.Errorf("rule id %q is defined in both %s and %s", r.ID, prev, r.file)

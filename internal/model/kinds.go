@@ -19,6 +19,7 @@ var (
 	StatefulSetGK        = gk("apps", "StatefulSet")
 	DaemonSetGK          = gk("apps", "DaemonSet")
 	ReplicaSetGK         = gk("apps", "ReplicaSet")
+	RCGK                 = gk("", "ReplicationController")
 	JobGK                = gk("batch", "Job")
 	CronJobGK            = gk("batch", "CronJob")
 	NetworkPolicyGK      = gk("networking.k8s.io", "NetworkPolicy")
@@ -61,6 +62,7 @@ var BuiltinKinds = []KindInfo{
 	{StatefulSetGK, "v1", "statefulsets", true, false},
 	{DaemonSetGK, "v1", "daemonsets", true, false},
 	{ReplicaSetGK, "v1", "replicasets", true, false},
+	{RCGK, "v1", "replicationcontrollers", true, false},
 	{JobGK, "v1", "jobs", true, false},
 	{CronJobGK, "v1", "cronjobs", true, false},
 	{NetworkPolicyGK, "v1", "networkpolicies", true, false},
@@ -76,6 +78,15 @@ var BuiltinKinds = []KindInfo{
 	{ClusterRoleBindingGK, "v1", "clusterrolebindings", false, false},
 }
 
+// LegacyGroups maps API groups that were retired to the group their kinds
+// moved to. Old ownerReferences still name the retired group.
+var LegacyGroups = map[schema.GroupKind]string{
+	{Group: "extensions", Kind: "Deployment"}: "apps",
+	{Group: "extensions", Kind: "ReplicaSet"}: "apps",
+	{Group: "extensions", Kind: "DaemonSet"}:  "apps",
+	{Group: "extensions", Kind: "Ingress"}:    "networking.k8s.io",
+}
+
 // Namespaced reports whether a built-in kind is namespaced. The second
 // result is false for kinds the table does not know.
 func Namespaced(k schema.GroupKind) (namespaced, known bool) {
@@ -86,6 +97,9 @@ func Namespaced(k schema.GroupKind) (namespaced, known bool) {
 	}
 	if k == CRDGK {
 		return false, true
+	}
+	if g, legacy := LegacyGroups[k]; legacy {
+		return Namespaced(schema.GroupKind{Group: g, Kind: k.Kind})
 	}
 	return false, false
 }
@@ -104,7 +118,7 @@ func PodTemplatePath(k schema.GroupKind) []string {
 	switch k {
 	case PodGK:
 		return []string{}
-	case DeploymentGK, StatefulSetGK, DaemonSetGK, ReplicaSetGK, JobGK:
+	case DeploymentGK, StatefulSetGK, DaemonSetGK, ReplicaSetGK, RCGK, JobGK:
 		return []string{"spec", "template"}
 	case CronJobGK:
 		return []string{"spec", "jobTemplate", "spec", "template"}

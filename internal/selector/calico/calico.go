@@ -8,9 +8,10 @@
 //	unary   := "!" unary | primary
 //	primary := "(" expr ")" | "all()" | "global()" | "has(" label ")"
 //	         | label "==" string | label "!=" string
-//	         | label "in" set | label "not" "in" set
+//	         | label "in" set | label "not" "in" set | label "notin" set
 //	         | label "contains" string
 //	         | label "starts" "with" string | label "ends" "with" string
+//	         | label "startswith" string | label "endswith" string
 //	set     := "{" [ string ( "," string )* ] "}"
 //
 // Strings use single or double quotes. An empty expression matches everything.
@@ -439,9 +440,11 @@ func (p *parser) parseComparison(label token) (node, error) {
 				return nil, err
 			}
 			return inNode{label.text, vals, false}, nil
-		case "not":
-			if err := p.expectWord("in"); err != nil {
-				return nil, err
+		case "not", "notin": // Calico accepts "notin", "startswith" and "endswith" too
+			if opTok.text == "not" {
+				if err := p.expectWord("in"); err != nil {
+					return nil, err
+				}
 			}
 			vals, err := p.parseSet()
 			if err != nil {
@@ -454,15 +457,19 @@ func (p *parser) parseComparison(label token) (node, error) {
 				return nil, err
 			}
 			return cmpNode{label.text, "contains", v.text}, nil
-		case "starts", "ends":
-			if err := p.expectWord("with"); err != nil {
-				return nil, err
+		case "starts", "ends", "startswith", "endswith":
+			op := opTok.text
+			if !strings.HasSuffix(op, "with") {
+				if err := p.expectWord("with"); err != nil {
+					return nil, err
+				}
+				op += "with"
 			}
 			v, err := p.expect(tString, "a quoted string")
 			if err != nil {
 				return nil, err
 			}
-			return cmpNode{label.text, opTok.text + "with", v.text}, nil
+			return cmpNode{label.text, op, v.text}, nil
 		}
 	}
 	return nil, fmt.Errorf("expected an operator after label %q but found %s at position %d", label.text, opTok, opTok.pos)
