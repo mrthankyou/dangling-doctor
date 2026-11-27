@@ -109,7 +109,8 @@ Exit codes: 0 clean, 1 BROKEN references found, 2 error.`,
 
   # CI: check rendered manifests against a saved cluster snapshot
   kubectl dangling snapshot > snap.json
-  helm template ./chart | kubectl dangling -f - --snapshot snap.json -o sarif`,
+  helm template ./chart > rendered.yaml
+  kubectl dangling -f rendered.yaml --snapshot snap.json -o sarif > dangling.sarif`,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -158,6 +159,7 @@ output of "kubectl get -o yaml".`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return o.runSnapshot(cmd.Context()) },
 	}
+	snapshot.Flags().StringVarP(&o.namespace, "namespace", "n", "", "namespace to list kinds in when a cluster-wide list is forbidden")
 
 	rulesCmd := &cobra.Command{Use: "rules", Short: "Work with CRD rule files"}
 	rulesCmd.AddCommand(&cobra.Command{
@@ -355,6 +357,7 @@ func (o *options) check(ctx context.Context) error {
 	}
 
 	// Extract.
+	rules.Prepare(inv, rs)
 	refs := extract.Builtin(inv)
 	for _, r := range rs {
 		refs = append(refs, r.Extract(inv)...)

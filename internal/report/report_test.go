@@ -196,6 +196,9 @@ func TestRegressionSARIFAbsolutePathsAreFileURIs(t *testing.T) {
 	if got := fileURI("deploy/app.yaml"); got != "deploy/app.yaml" {
 		t.Errorf("relative: %q", got)
 	}
+	if got := fileURI("my charts/app.yaml"); got != "my%20charts/app.yaml" {
+		t.Errorf("relative path with a space: %q", got)
+	}
 	if got := fileURI("/work/my repo/app.yaml"); got != "file:///work/my%20repo/app.yaml" {
 		t.Errorf("absolute: %q", got)
 	}

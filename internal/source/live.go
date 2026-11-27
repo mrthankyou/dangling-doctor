@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -101,6 +102,30 @@ func LoadLive(ctx context.Context, c *Clients, inv *inventory.Inventory, opts Li
 	if err != nil && len(lists) == 0 {
 		return fmt.Errorf("API discovery failed: %w", err)
 	}
+	// Kinds in groups whose discovery failed are unknown, not absent.
+	failed := map[string]string{}
+	if err != nil {
+		var gerr *discovery.ErrGroupDiscoveryFailed
+		if errors.As(err, &gerr) {
+			for gv, e := range gerr.Groups {
+				failed[gv.Group] = "API discovery failed: " + e.Error()
+			}
+		} else {
+			inv.Warnings = append(inv.Warnings, "API discovery was incomplete: "+err.Error())
+		}
+		for _, g := range sortedStrings(failed) {
+			inv.Warnings = append(inv.Warnings, fmt.Sprintf("cannot discover API group %s: %s", groupName(g), failed[g]))
+		}
+	}
+	inv.Checked = map[schema.GroupKind]bool{}
+	// look records the outcome for a kind that has no list job.
+	look := func(k schema.GroupKind) {
+		if reason, bad := failed[k.Group]; bad {
+			inv.Unlisted[k] = reason
+			return
+		}
+		inv.Checked[k] = true // not served by this cluster
+	}
 	served := map[schema.GroupKind]listJob{}
 	for _, l := range lists {
 		gv, err := schema.ParseGroupVersion(l.GroupVersion)
@@ -123,21 +148,33 @@ func LoadLive(ctx context.Context, c *Clients, inv *inventory.Inventory, opts Li
 	for _, ki := range model.BuiltinKinds {
 		j, ok := served[ki.GK]
 		if !ok {
-			continue // not served by this cluster (for example no RuntimeClass API)
+			look(ki.GK) // for example no RuntimeClass API
+			continue
 		}
 		j.metadataOnly = ki.MetadataOnly
 		jobs = append(jobs, j)
 	}
 	seen := map[schema.GroupKind]bool{}
 	for _, e := range opts.Extra {
+		found := false
 		for _, g := range e.Groups {
 			k := schema.GroupKind{Group: g, Kind: e.Kind}
+			if _, builtin := model.Namespaced(k); builtin {
+				found = true
+				break
+			}
 			if j, ok := served[k]; ok {
-				if _, builtin := model.Namespaced(k); !builtin && !seen[k] {
+				if !seen[k] {
 					seen[k] = true
 					jobs = append(jobs, j)
 				}
+				found = true
 				break
+			}
+		}
+		if !found {
+			for _, g := range e.Groups {
+				look(schema.GroupKind{Group: g, Kind: e.Kind})
 			}
 		}
 	}
@@ -165,6 +202,10 @@ func LoadLive(ctx context.Context, c *Clients, inv *inventory.Inventory, opts Li
 			}
 			mu.Lock()
 			defer mu.Unlock()
+			inv.Checked[j.gk] = true
+			if err == nil {
+				inv.Listed[j.gk] = true
+			}
 			if partial {
 				inv.Partial[j.gk] = opts.Namespace
 				inv.Warnings = append(inv.Warnings, fmt.Sprintf("cannot list %s in all namespaces; listed namespace %s only", j.gvr.Resource, opts.Namespace))
@@ -187,6 +228,22 @@ func LoadLive(ctx context.Context, c *Clients, inv *inventory.Inventory, opts Li
 	sort.Strings(inv.Warnings)
 	inv.Authoritative = true
 	return ctx.Err()
+}
+
+func sortedStrings(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func groupName(g string) string {
+	if g == "" {
+		return "core"
+	}
+	return g
 }
 
 func hasVerb(verbs []string, v string) bool {

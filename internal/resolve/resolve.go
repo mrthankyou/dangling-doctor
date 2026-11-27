@@ -79,7 +79,11 @@ func Sort(fs []model.Finding) {
 
 func (r *resolver) one(ref model.Reference) *model.Finding {
 	if ref.FixedReason != "" {
-		return &model.Finding{Ref: ref, Check: ref.Check, Severity: ref.FixedSeverity, Reason: ref.FixedReason}
+		check := ref.Check
+		if ref.FixedCheck != "" {
+			check = ref.FixedCheck
+		}
+		return &model.Finding{Ref: ref, Check: check, Severity: ref.FixedSeverity, Reason: ref.FixedReason}
 	}
 	if reason, bad := r.inv.Unlisted[ref.Target]; bad {
 		return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,

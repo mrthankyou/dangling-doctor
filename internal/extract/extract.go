@@ -121,7 +121,7 @@ func (e *extractor) add(r model.Reference) { e.refs = append(e.refs, r) }
 // sel emits a selector reference, unless the selector matches everything.
 func (e *extractor) sel(r model.Reference, m model.Matcher, err error) {
 	if err != nil {
-		r.Check = CheckSelectorParseError
+		r.FixedCheck = CheckSelectorParseError
 		r.FixedSeverity = model.Broken
 		r.FixedReason = "invalid selector: " + err.Error()
 		e.add(r)

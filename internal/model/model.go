@@ -116,6 +116,10 @@ type Reference struct {
 	// (for example a selector that failed to parse). No lookup is done.
 	FixedSeverity Severity
 	FixedReason   string
+	// FixedCheck, when set, is the check id reported for a fixed verdict.
+	// Check keeps the id of the check that found the reference, so
+	// suppressions written for it still apply.
+	FixedCheck string
 }
 
 // Display renders the REFERENCE column.
@@ -142,6 +146,9 @@ type Finding struct {
 	Matches    int
 	Reason     string
 	Suppressed bool
+	// InSource is true when the suppression is the object's own
+	// dangling.io/ignore annotation (not the ignore file).
+	InSource bool
 }
 
 // SplitList splits a comma-separated flag or annotation value.

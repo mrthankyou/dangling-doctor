@@ -14,6 +14,12 @@
               "shortDescription": {
                 "text": "Referenced Secret does not exist"
               }
+            },
+            {
+              "id": "service-selector",
+              "shortDescription": {
+                "text": "Service selector matches no pod"
+              }
             }
           ]
         }
@@ -41,6 +47,66 @@
                   "kind": "resource"
                 }
               ]
+            }
+          ]
+        },
+        {
+          "ruleId": "service-selector",
+          "level": "error",
+          "message": {
+            "text": "Service/edge/canary spec.selector: Pod: app=canary → selector matches no pods in namespace edge"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "input/app.yaml"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Service/edge/canary",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "suppressions": [
+            {
+              "kind": "external"
+            }
+          ]
+        },
+        {
+          "ruleId": "service-selector",
+          "level": "error",
+          "message": {
+            "text": "Service/edge/legacy-gateway spec.selector: Pod: app=gateway-v1 → selector matches no pods in namespace edge"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "input/app.yaml"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Service/edge/legacy-gateway",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "suppressions": [
+            {
+              "kind": "inSource"
             }
           ]
         }

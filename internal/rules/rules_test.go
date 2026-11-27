@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
 	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
 	"github.com/mrthankyou/kubectl-dangling/internal/model"
 	"github.com/mrthankyou/kubectl-dangling/internal/resolve"
@@ -32,6 +34,7 @@ func builtin(t *testing.T) []*rules.Rule {
 func run(t *testing.T, rs []*rules.Rule, inv *inventory.Inventory, opts resolve.Options) []string {
 	t.Helper()
 	var refs []model.Reference
+	rules.Prepare(inv, rs)
 	for _, r := range rs {
 		refs = append(refs, r.Extract(inv)...)
 	}
@@ -136,7 +139,7 @@ apiVersion: crd.projectcalico.org/v1
 kind: BGPPeer
 metadata: {name: p}
 spec: {peerIP: 10.0.0.1, filters: [only-pods, typo-filter]}`,
-			[]string{"BROKEN calico-bgppeer-filter BGPPeer/p spec.filters[*] (match 2)"}},
+			[]string{"BROKEN calico-bgppeer-filter BGPPeer/p spec.filters[*]#2"}},
 		{"BGPConfiguration per node", `
 apiVersion: crd.projectcalico.org/v1
 kind: BGPConfiguration
@@ -253,7 +256,7 @@ metadata: {name: p, namespace: default}
 specs:
 - {endpointSelector: {matchLabels: {app: web}}}
 - {endpointSelector: {matchLabels: {app: api}}}`,
-			[]string{"BROKEN cilium-cnp-specs-endpoint-selector CiliumNetworkPolicy/default/p specs[*].endpointSelector (match 2)"}},
+			[]string{"BROKEN cilium-cnp-specs-endpoint-selector CiliumNetworkPolicy/default/p specs[*].endpointSelector#2"}},
 		{"clusterwide policy sees every namespace", `
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
@@ -485,4 +488,18 @@ func TestRegressionEmptyMeansNoneHonoursSeverity(t *testing.T) {
 	}
 	y := cluster + "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: e, namespace: default}\nspec: {sel: {}}\n"
 	expect(t, run(t, rs, testutil.Cluster(t, y), resolve.Options{}), "RISKY w Widget/default/e spec.sel")
+}
+
+// A target served under several groups where only the second is served and
+// its LIST is forbidden: references are INFO, not BROKEN.
+func TestRegressionUnlistedSecondTargetGroup(t *testing.T) {
+	rs, err := parse(t, `
+- {id: w, type: name, resource: {group: example.com, kind: Widget, scope: Namespaced}, path: "{.spec.g}", target: {groups: [a.example.com, b.example.com], kind: Gadget, scope: cluster}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := testutil.Cluster(t, cluster+"apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w, namespace: default}\nspec: {g: g1}\n")
+	inv.Listed[model.PodGK] = true
+	inv.Unlisted[schema.GroupKind{Group: "b.example.com", Kind: "Gadget"}] = "list is forbidden"
+	expect(t, run(t, rs, inv, resolve.Options{}), "INFO w Widget/default/w spec.g")
 }

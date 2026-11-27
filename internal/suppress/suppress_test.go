@@ -57,7 +57,7 @@ calico-bgppeer-node-selector BGPPeer/rr
 		t.Fatalf("rules = %d, want 4", len(s.Rules))
 	}
 	r := s.Rules[3]
-	if r.Kind != "BGPPeer" || r.Namespace != "*" || r.Name != "rr" || r.Field != "*" || r.Line != 6 {
+	if r.Kind != "BGPPeer" || r.Namespace != "" || r.Name != "rr" || r.Field != "*" || r.Line != 6 {
 		t.Errorf("cluster-scoped form parsed as %+v", r)
 	}
 	for _, bad := range []string{"secret-ref", "a b c d", "secret-ref Deployment", "secret-ref a/b/c/d"} {
@@ -116,5 +116,25 @@ calico-bgppeer-node-selector BGPPeer/rr
 	}
 	if fs := []model.Finding{finding("Pod", "a", "p", "pvc-ref", "x", nil)}; Apply(fs, nil) != 0 {
 		t.Error("nil set suppresses nothing")
+	}
+}
+
+func TestRegressionSuppressionEdgeCases(t *testing.T) {
+	set, err := Parse(strings.NewReader("secret-ref Deployment/shop\ncalico-bgppeer-filter BGPPeer/rr spec.filters[*]\n"), "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dep := &model.Object{Kind: "Deployment", Namespace: "prod", Name: "shop"}
+	peer := &model.Object{Kind: "BGPPeer", Name: "rr"}
+	fs := []model.Finding{
+		{Check: "secret-ref", Ref: model.Reference{Check: "secret-ref", Owner: dep, FieldPath: "spec"}},
+		{Check: "calico-bgppeer-filter", Ref: model.Reference{Check: "calico-bgppeer-filter", Owner: peer, FieldPath: "spec.filters[*]#2"}},
+	}
+	Apply(fs, set)
+	if fs[0].Suppressed {
+		t.Error("<Kind>/<name> is for cluster-scoped objects; it must not match a namespaced Deployment")
+	}
+	if !fs[1].Suppressed {
+		t.Error("a field glob must still match once a #N suffix appears")
 	}
 }

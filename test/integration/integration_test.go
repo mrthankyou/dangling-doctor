@@ -159,6 +159,26 @@ func (c *cluster) apply(manifest string) {
 	}
 }
 
+// sweep deletes objects left behind by an earlier run that was killed before
+// its cleanups ran. Only names starting with "dangling-it-" that are older
+// than an hour are touched, so a run in progress elsewhere is left alone.
+func (c *cluster) sweep() {
+	for _, kind := range []string{"Namespace", "BGPPeer", "ClusterRole", "ClusterRoleBinding"} {
+		ri := c.dyn.Resource(gvrs[kind])
+		list, err := ri.List(context.Background(), metav1.ListOptions{})
+		if err != nil {
+			continue // e.g. the BGPPeer CRD is not installed
+		}
+		for _, o := range list.Items {
+			if !strings.HasPrefix(o.GetName(), "dangling-it-") || time.Since(o.GetCreationTimestamp().Time) < time.Hour {
+				continue
+			}
+			c.t.Logf("removing %s %s left by an earlier run", kind, o.GetName())
+			_ = ri.Delete(context.Background(), o.GetName(), metav1.DeleteOptions{})
+		}
+	}
+}
+
 func randSuffix() string {
 	b := make([]byte, 3)
 	_, _ = rand.Read(b)
@@ -234,6 +254,7 @@ func TestAgainstCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &cluster{t: t, dyn: dyn, dc: dc}
+	c.sweep()
 	ctx := context.Background()
 	sfx := randSuffix()
 	apps, clean := "dangling-it-apps-"+sfx, "dangling-it-clean-"+sfx

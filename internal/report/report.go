@@ -185,7 +185,11 @@ type sarifSuppression struct {
 }
 
 // SARIF writes a SARIF 2.1.0 log, the format GitHub code scanning reads.
+//
+// Suppressed findings are always included, with a suppressions entry, so
+// code scanning shows them as dismissed instead of fixed.
 func SARIF(w io.Writer, fs []model.Finding, o Options) error {
+	o.ShowSuppressed = true
 	vis := visible(fs, o)
 	ids := map[string]bool{}
 	for _, f := range vis {
@@ -227,7 +231,11 @@ func SARIF(w io.Writer, fs []model.Finding, o Options) error {
 			Locations: []sarifLocation{loc},
 		}
 		if f.Suppressed {
-			res.Suppressions = []sarifSuppression{{Kind: "external"}}
+			kind := "external" // the ignore file
+			if f.InSource {
+				kind = "inSource" // the object's own annotation
+			}
+			res.Suppressions = []sarifSuppression{{Kind: kind}}
 		}
 		results = append(results, res)
 	}
@@ -253,7 +261,7 @@ func SARIF(w io.Writer, fs []model.Finding, o Options) error {
 // paths become file:// URIs.
 func fileURI(path string) string {
 	if !filepath.IsAbs(path) {
-		return filepath.ToSlash(path)
+		return (&url.URL{Path: filepath.ToSlash(path)}).String()
 	}
 	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
 }

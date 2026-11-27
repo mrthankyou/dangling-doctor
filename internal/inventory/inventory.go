@@ -26,6 +26,12 @@ type Inventory struct {
 	// Partial records kinds that could only be listed in one namespace
 	// (cluster-wide LIST forbidden); the value is that namespace.
 	Partial map[schema.GroupKind]string
+	// Listed records kinds that were read successfully (live or snapshot).
+	Listed map[schema.GroupKind]bool
+	// Checked records every kind the loader looked for, including kinds the
+	// cluster does not serve. It is nil when unknown (manifests, or a
+	// snapshot written before it was recorded).
+	Checked map[schema.GroupKind]bool
 	// Warnings collected while loading.
 	Warnings []string
 
@@ -39,6 +45,7 @@ func New() *Inventory {
 		objs:     map[schema.GroupKind]map[string]*model.Object{},
 		Unlisted: map[schema.GroupKind]string{},
 		Partial:  map[schema.GroupKind]string{},
+		Listed:   map[schema.GroupKind]bool{},
 		generic:  map[schema.GroupKind]*Index{},
 	}
 }
@@ -46,8 +53,58 @@ func New() *Inventory {
 func key(ns, name string) string { return ns + "/" + name }
 
 // Add stores an object, replacing any earlier one with the same identity.
-func (inv *Inventory) Add(o *model.Object) {
-	k := o.GK()
+func (inv *Inventory) Add(o *model.Object) { inv.addAs(o.GK(), o) }
+
+// Unify treats one kind served under several API groups (Calico's
+// crd.projectcalico.org and projectcalico.org) as one: objects of every group
+// are stored under the first group, and the first group counts as listed
+// when any of them was. When two groups hold an object with the same name,
+// the one from a manifest wins.
+func (inv *Inventory) Unify(kind string, groups []string) {
+	if len(groups) < 2 {
+		return
+	}
+	canon := schema.GroupKind{Group: groups[0], Kind: kind}
+	listed, unlisted, partial := false, "", ""
+	for _, g := range groups {
+		k := schema.GroupKind{Group: g, Kind: kind}
+		if inv.Listed[k] {
+			if _, bad := inv.Unlisted[k]; !bad && (!listed || partial != "") {
+				listed, partial = true, inv.Partial[k]
+			}
+		} else if r, bad := inv.Unlisted[k]; bad && unlisted == "" {
+			unlisted = r
+		}
+		if g == groups[0] {
+			continue
+		}
+		for _, o := range inv.objs[k] {
+			if prev := inv.Get(canon, o.Namespace, o.Name); prev != nil && prev.Source != nil && o.Source == nil {
+				continue
+			}
+			inv.addAs(canon, o)
+		}
+		delete(inv.objs, k)
+		delete(inv.generic, k)
+		delete(inv.Unlisted, k)
+		delete(inv.Partial, k)
+		delete(inv.Listed, k)
+	}
+	switch {
+	case listed:
+		inv.Listed[canon] = true
+		delete(inv.Unlisted, canon)
+		if partial != "" {
+			inv.Partial[canon] = partial
+		} else {
+			delete(inv.Partial, canon)
+		}
+	case unlisted != "":
+		inv.Unlisted[canon] = unlisted
+	}
+}
+
+func (inv *Inventory) addAs(k schema.GroupKind, o *model.Object) {
 	m := inv.objs[k]
 	if m == nil {
 		m = map[string]*model.Object{}

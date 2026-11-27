@@ -284,23 +284,56 @@ func (r *Rule) fieldPath(i, n int) string {
 	p := strings.TrimSuffix(strings.TrimPrefix(r.Path, "{"), "}")
 	p = strings.TrimPrefix(p, ".")
 	if n > 1 {
-		p = fmt.Sprintf("%s (match %d)", p, i+1)
+		p = fmt.Sprintf("%s#%d", p, i+1)
 	}
 	return p
+}
+
+// Prepare readies an inventory for rule extraction. Kinds a rule names under
+// several groups are unified (see Inventory.Unify), and kinds a snapshot
+// never looked for are marked unlisted, so references to them are INFO
+// instead of BROKEN.
+func Prepare(inv *inventory.Inventory, rs []*Rule) {
+	type kind struct {
+		groups []string
+		kind   string
+	}
+	var kinds []kind
+	for _, r := range rs {
+		kinds = append(kinds, kind{r.AllGroups(), r.Resource.Kind}, kind{r.TargetGroups(), r.Target.Kind})
+	}
+	if inv.Checked != nil {
+		warned := map[schema.GroupKind]bool{}
+		var missing []string
+		for _, k := range kinds {
+			canon := schema.GroupKind{Group: k.groups[0], Kind: k.kind}
+			if _, builtin := model.Namespaced(canon); builtin || warned[canon] {
+				continue
+			}
+			looked := false
+			for _, g := range k.groups {
+				looked = looked || inv.Checked[schema.GroupKind{Group: g, Kind: k.kind}]
+			}
+			if !looked {
+				warned[canon] = true
+				inv.Unlisted[canon] = "not in the snapshot"
+				missing = append(missing, k.kind)
+			}
+		}
+		if len(missing) > 0 {
+			inv.Warnings = append(inv.Warnings, fmt.Sprintf("the snapshot has no data for %s: it was taken without the rules that need them; take a new snapshot with the same --rules", strings.Join(missing, ", ")))
+		}
+	}
+	for _, k := range kinds {
+		inv.Unify(k.kind, k.groups)
+	}
 }
 
 // Extract returns the references this rule finds in the inventory.
 func (r *Rule) Extract(inv *inventory.Inventory) []model.Reference {
 	var refs []model.Reference
-	// The target kind may be served under several groups; use the one that
-	// has objects.
+	// Prepare stored targets served under several groups under the first.
 	target := schema.GroupKind{Group: r.TargetGroups()[0], Kind: r.Target.Kind}
-	for _, g := range r.TargetGroups() {
-		if k := (schema.GroupKind{Group: g, Kind: r.Target.Kind}); len(inv.List(k)) > 0 {
-			target = k
-			break
-		}
-	}
 	for _, g := range r.AllGroups() {
 		for _, o := range inv.List(schema.GroupKind{Group: g, Kind: r.Resource.Kind}) {
 			results, err := r.jp.FindResults(o.Raw)
@@ -378,7 +411,7 @@ func (r *Rule) name(ref *model.Reference, v interface{}) bool {
 }
 
 func (r *Rule) fail(ref *model.Reference, err error) bool {
-	ref.Check = "selector-parse-error"
+	ref.FixedCheck = "selector-parse-error"
 	ref.FixedSeverity = model.Broken
 	ref.FixedReason = fmt.Sprintf("invalid selector (rule %s): %v", r.ID, err)
 	return true

@@ -31,7 +31,8 @@ type Set struct{ Rules []Rule }
 //
 //	<check-id|*> <Kind>/<namespace|*>/<name-glob> [field-path-glob]
 //
-// Cluster-scoped objects may be written <Kind>/<name-glob>. "#" starts a comment.
+// Cluster-scoped objects are written <Kind>/<name-glob>; that form never
+// matches a namespaced object. "#" starts a comment.
 func Parse(r io.Reader, file string) (*Set, error) {
 	s := &Set{}
 	sc := bufio.NewScanner(r)
@@ -53,7 +54,7 @@ func Parse(r io.Reader, file string) (*Set, error) {
 		parts := strings.Split(f[1], "/")
 		switch len(parts) {
 		case 2:
-			rule.Kind, rule.Namespace, rule.Name = parts[0], "*", parts[1]
+			rule.Kind, rule.Namespace, rule.Name = parts[0], "", parts[1]
 		case 3:
 			rule.Kind, rule.Namespace, rule.Name = parts[0], parts[1], parts[2]
 		default:
@@ -97,7 +98,20 @@ func (r Rule) matches(f *model.Finding) bool {
 	if r.Kind != "*" && !strings.EqualFold(r.Kind, o.Kind) {
 		return false
 	}
-	return Glob(r.Namespace, o.Namespace) && Glob(r.Name, o.Name) && Glob(r.Field, f.Ref.FieldPath)
+	return Glob(r.Namespace, o.Namespace) && Glob(r.Name, o.Name) && fieldMatches(r.Field, f.Ref.FieldPath)
+}
+
+// fieldMatches also tries the path without a "#N" suffix, which rule
+// findings get when their JSONPath matches several values. An entry written
+// while there was one match keeps working when a second appears.
+func fieldMatches(pattern, path string) bool {
+	if Glob(pattern, path) {
+		return true
+	}
+	if i := strings.LastIndex(path, "#"); i >= 0 {
+		return Glob(pattern, path[:i])
+	}
+	return false
 }
 
 // byAnnotation reports whether the owner's annotation covers the finding.
@@ -120,7 +134,7 @@ func Apply(fs []model.Finding, set *Set) int {
 	for i := range fs {
 		f := &fs[i]
 		if byAnnotation(f) {
-			f.Suppressed = true
+			f.Suppressed, f.InSource = true, true
 		} else if set != nil {
 			for _, r := range set.Rules {
 				if r.matches(f) {

@@ -100,7 +100,7 @@ Exit codes: **0** clean, **1** BROKEN found (or RISKY with `--fail-on risky`), *
 
 Workload templates count as pods, so a Service in a chart matches its Deployment even though no Pod exists. With `--target-version` and no Nodes loaded, a selector that needs a removed label is still reported as BROKEN. That is how the Reddit configuration is caught in CI.
 
-When `-f` and `--snapshot` are combined, only the manifests are reported on; the snapshot is what they are resolved against. A snapshot stores Secret and ConfigMap *names only*, but other objects in full (pod specs can contain literal environment values), so handle it like `kubectl get -o yaml` output.
+When `-f` and `--snapshot` are combined, only the manifests are reported on; the snapshot is what they are resolved against. Take the snapshot with the same `--rules` you check with: references to a CRD kind the snapshot never listed are INFO, with a warning. If your read access is limited to one namespace, `kubectl dangling snapshot -n <namespace>` lists namespaced kinds there. A snapshot stores Secret and ConfigMap *names only*, but other objects in full (pod specs can contain literal environment values), so handle it like `kubectl get -o yaml` output.
 
 ## CI usage
 
@@ -132,7 +132,9 @@ node-selector    DaemonSet/kube-system/agent  spec.template.spec.nodeSelector
 calico-bgppeer-node-selector BGPPeer/rr                      # cluster-scoped
 ```
 
-Suppressed findings are counted in the summary and shown with `--show-suppressed`. In SARIF they carry a `suppressions` entry.
+`<Kind>/<name>` (two parts) is for cluster-scoped objects only. When a rule's path matches several values, field paths get a `#N` suffix (`spec.filters[*]#2`); a field glob written without it still matches.
+
+Suppressed findings are counted in the summary and shown with `--show-suppressed`. SARIF output always includes them, with a `suppressions` entry (`inSource` for the annotation, `external` for the ignore file), so code scanning shows them as dismissed rather than fixed.
 
 ## Comparison
 

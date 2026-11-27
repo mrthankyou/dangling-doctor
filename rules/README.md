@@ -49,7 +49,7 @@ rules:
 
 Calico selectors support `all()`, `global()`, `has(k)`, `k == 'v'`, `k != 'v'`, `k in {'a','b'}`, `k not in {...}`, `k contains 'x'`, `k starts with 'x'`, `k ends with 'x'`, `!`, `&&`, `||` and parentheses (`!` binds tighter than `&&`, which binds tighter than `||`). Single and double quotes both work. An empty string or `all()` matches everything.
 
-A value that does not parse becomes a `selector-parse-error` finding (BROKEN).
+A value that does not parse becomes a `selector-parse-error` finding (BROKEN). Suppressions written for the rule id still apply to it.
 
 ### `type: name`
 
