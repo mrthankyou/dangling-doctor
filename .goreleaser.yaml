@@ -17,7 +17,7 @@ archives:
       - goos: windows
         formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
-    files: [README.md, deploy/clusterrole.yaml, rules/*.yaml]
+    files: [LICENSE, README.md, deploy/clusterrole.yaml, rules/*.yaml]
 
 checksum:
   name_template: checksums.txt

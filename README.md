@@ -170,3 +170,7 @@ make vm-down        # remove the builder pod
 ```
 
 See [docs/MANUAL-TESTING.md](docs/MANUAL-TESTING.md) for a hands-on walk-through and [docs/DESIGN.md](docs/DESIGN.md) for the design.
+
+## License
+
+[MIT](LICENSE)
