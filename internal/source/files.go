@@ -124,6 +124,15 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 		defNS = "default"
 	}
 	for _, d := range docs {
+		// Manifests for Jobs and Pods often set only generateName. Check them
+		// under "<generateName>*"; the server would pick the suffix.
+		if meta, ok := d.raw["metadata"].(map[string]interface{}); ok {
+			if _, has := meta["name"]; !has {
+				if gn, ok := meta["generateName"].(string); ok && gn != "" {
+					meta["name"] = gn + "*"
+				}
+			}
+		}
 		o := model.NewObject(d.raw, d.src)
 		if o == nil {
 			// A kind but no usable name: usually an unquoted YAML 1.1

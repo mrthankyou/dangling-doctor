@@ -138,3 +138,28 @@ func TestRegressionSuppressionEdgeCases(t *testing.T) {
 		t.Error("a field glob must still match once a #N suffix appears")
 	}
 }
+
+func TestRegressionHashInFieldPath(t *testing.T) {
+	set, err := Parse(strings.NewReader("# header\nx BGPPeer/rr spec.filters[*]#2   # only the second\nsecret-ref Deployment/shop\n"), "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Rules) != 2 || set.Rules[0].Field != "spec.filters[*]#2" {
+		t.Fatalf("rules %+v", set.Rules)
+	}
+	if len(set.Warnings) != 1 || !strings.Contains(set.Warnings[0], "Deployment/*/shop") {
+		t.Errorf("want a warning for a namespaced kind in the two-part form, got %v", set.Warnings)
+	}
+	peer := &model.Object{Kind: "BGPPeer", Name: "rr"}
+	fs := []model.Finding{
+		{Check: "x", Ref: model.Reference{Owner: peer, FieldPath: "spec.filters[*]#1"}},
+		{Check: "x", Ref: model.Reference{Owner: peer, FieldPath: "spec.filters[*]#2"}},
+	}
+	Apply(fs, set)
+	if fs[0].Suppressed || !fs[1].Suppressed {
+		t.Errorf("only #2 must be suppressed: %v %v", fs[0].Suppressed, fs[1].Suppressed)
+	}
+	if fieldMatches("spec.x", `spec.x#abc`) {
+		t.Error("a # not followed by a number is not a match suffix")
+	}
+}

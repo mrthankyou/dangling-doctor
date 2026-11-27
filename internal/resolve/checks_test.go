@@ -437,7 +437,19 @@ initContainers:
 			}},
 		{"secret in another namespace does not count", `imagePullSecrets: [{name: creds}]`, nil},
 		{"missing image pull secret", `imagePullSecrets: [{name: regcred}]`,
-			[]string{"BROKEN secret-ref Deployment/shop/web " + p + "imagePullSecrets[0].name"}},
+			[]string{"RISKY secret-ref Deployment/shop/web " + p + "imagePullSecrets[0].name"}},
+		{"volume plugin secrets", `
+volumes:
+- {name: a, csi: {driver: d, nodePublishSecretRef: {name: csi-creds}}}
+- {name: b, cephfs: {monitors: [m], secretRef: {name: ceph-creds}}}
+- {name: c, azureFile: {secretName: azure-creds, shareName: s}}
+- {name: d, ephemeral: {volumeClaimTemplate: {spec: {storageClassName: fast, accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}}}}`,
+			[]string{
+				"BROKEN secret-ref Deployment/shop/web " + p + "volumes[0].csi.nodePublishSecretRef.name",
+				"BROKEN secret-ref Deployment/shop/web " + p + "volumes[1].cephfs.secretRef.name",
+				"BROKEN secret-ref Deployment/shop/web " + p + "volumes[2].azureFile.secretName",
+				"BROKEN storageclass-ref Deployment/shop/web " + p + "volumes[3].ephemeral.volumeClaimTemplate.spec.storageClassName",
+			}},
 		{"missing service account", `serviceAccountName: robot`,
 			[]string{"BROKEN serviceaccount-ref Deployment/shop/web " + p + "serviceAccountName"}},
 		{"deprecated serviceAccount field", `serviceAccount: robot`,
@@ -643,7 +655,7 @@ imagePullSecrets: [{name: regcred}]
 	expect(t, run(t, testutil.Cluster(t, y), resolve.Options{}),
 		"BROKEN rolebinding-roleref RoleBinding/default/role-other-ns roleRef",
 		"BROKEN rolebinding-roleref ClusterRoleBinding/missing roleRef",
-		"BROKEN secret-ref ServiceAccount/shop/bot imagePullSecrets[0].name",
+		"RISKY secret-ref ServiceAccount/shop/bot imagePullSecrets[0].name",
 	)
 }
 

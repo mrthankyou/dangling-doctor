@@ -142,6 +142,16 @@ func (e *extractor) name(o *model.Object, check, path string, target schema.Grou
 	e.add(model.Reference{Check: check, Owner: o, FieldPath: path, Target: target, Namespace: ns, Name: name})
 }
 
+// pullSecret emits an imagePullSecrets reference. The kubelet only logs a
+// warning for a missing one and pulls without it, so a miss is RISKY: it
+// breaks only images that need the credentials.
+func (e *extractor) pullSecret(o *model.Object, path, ns, name string) {
+	if name == "" {
+		return
+	}
+	e.add(model.Reference{Check: CheckSecretRef, Owner: o, FieldPath: path, Target: model.SecretGK, Namespace: ns, Name: name, MissSeverity: model.Risky})
+}
+
 // ---- workloads and pods ----
 
 func (e *extractor) workload(o *model.Object, k schema.GroupKind) {
@@ -227,7 +237,7 @@ func (e *extractor) podSpec(o *model.Object, base string, spec *corev1.PodSpec) 
 	}
 	e.name(o, CheckServiceAccountRef, saPath, model.ServiceAccountGK, ns, sa)
 	for i, s := range spec.ImagePullSecrets {
-		e.name(o, CheckSecretRef, fmt.Sprintf("%s.imagePullSecrets[%d].name", base, i), model.SecretGK, ns, s.Name)
+		e.pullSecret(o, fmt.Sprintf("%s.imagePullSecrets[%d].name", base, i), ns, s.Name)
 	}
 	e.name(o, CheckPriorityClassRef, base+".priorityClassName", model.PriorityClassGK, "", spec.PriorityClassName)
 	if spec.RuntimeClassName != nil {
@@ -243,6 +253,22 @@ func (e *extractor) podSpec(o *model.Object, base string, spec *corev1.PodSpec) 
 			e.name(o, CheckConfigMapRef, p+".configMap.name", model.ConfigMapGK, ns, v.ConfigMap.Name)
 		case v.PersistentVolumeClaim != nil:
 			e.name(o, CheckPVCRef, p+".persistentVolumeClaim.claimName", model.PVCGK, ns, v.PersistentVolumeClaim.ClaimName)
+		case v.Ephemeral != nil && v.Ephemeral.VolumeClaimTemplate != nil:
+			if sc := v.Ephemeral.VolumeClaimTemplate.Spec.StorageClassName; sc != nil {
+				e.name(o, CheckStorageClassRef, p+".ephemeral.volumeClaimTemplate.spec.storageClassName", model.StorageClassGK, "", *sc)
+			}
+		case v.CSI != nil && v.CSI.NodePublishSecretRef != nil:
+			e.name(o, CheckSecretRef, p+".csi.nodePublishSecretRef.name", model.SecretGK, ns, v.CSI.NodePublishSecretRef.Name)
+		case v.CephFS != nil && v.CephFS.SecretRef != nil:
+			e.name(o, CheckSecretRef, p+".cephfs.secretRef.name", model.SecretGK, ns, v.CephFS.SecretRef.Name)
+		case v.RBD != nil && v.RBD.SecretRef != nil:
+			e.name(o, CheckSecretRef, p+".rbd.secretRef.name", model.SecretGK, ns, v.RBD.SecretRef.Name)
+		case v.ISCSI != nil && v.ISCSI.SecretRef != nil:
+			e.name(o, CheckSecretRef, p+".iscsi.secretRef.name", model.SecretGK, ns, v.ISCSI.SecretRef.Name)
+		case v.FlexVolume != nil && v.FlexVolume.SecretRef != nil:
+			e.name(o, CheckSecretRef, p+".flexVolume.secretRef.name", model.SecretGK, ns, v.FlexVolume.SecretRef.Name)
+		case v.AzureFile != nil:
+			e.name(o, CheckSecretRef, p+".azureFile.secretName", model.SecretGK, ns, v.AzureFile.SecretName)
 		case v.Projected != nil:
 			for j, src := range v.Projected.Sources {
 				sp := fmt.Sprintf("%s.projected.sources[%d]", p, j)
@@ -549,7 +575,7 @@ func (e *extractor) serviceAccount(o *model.Object) {
 	for i, v := range list {
 		if m, ok := v.(map[string]interface{}); ok {
 			name, _ := m["name"].(string)
-			e.name(o, CheckSecretRef, fmt.Sprintf("imagePullSecrets[%d].name", i), model.SecretGK, o.Namespace, name)
+			e.pullSecret(o, fmt.Sprintf("imagePullSecrets[%d].name", i), o.Namespace, name)
 		}
 	}
 }

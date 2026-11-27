@@ -31,7 +31,7 @@ kubectl-dangling checks exactly that. It finds every selector and name reference
 | `pdb-selector` | PodDisruptionBudget `selector` | Pods |
 | `node-selector`, `node-affinity` | `nodeSelector` and node affinity, evaluated together | a Node |
 | `pod-affinity`, `pod-anti-affinity`, `topology-spread` | label selectors in pod specs | Pods |
-| `secret-ref`, `configmap-ref`, `serviceaccount-ref`, `pvc-ref` | volumes, projected volumes, `env`, `envFrom`, `imagePullSecrets`, `serviceAccountName` | an object in the namespace |
+| `secret-ref`, `configmap-ref`, `serviceaccount-ref`, `pvc-ref` | volumes (incl. projected, CSI, CephFS, RBD, iSCSI, FlexVolume and Azure File secrets), `env`, `envFrom`, `imagePullSecrets`, `serviceAccountName` | an object in the namespace |
 | `storageclass-ref`, `priorityclass-ref`, `runtimeclass-ref`, `ingressclass-ref` | class names | a cluster object |
 | `ingress-backend` | Ingress backends | a Service **and** a port on it |
 | `rolebinding-roleref` | RoleBinding / ClusterRoleBinding `roleRef` | a Role / ClusterRole |
@@ -43,7 +43,7 @@ kubectl-dangling checks exactly that. It finds every selector and name reference
 
 **Severities**
 - **BROKEN** – resolves to nothing. Exit code 1.
-- **RISKY** – works, but only just. That means a preferred-affinity term or one of several OR'd terms that matches nothing, a deprecated label, or (with `--risky`) a selector that matches exactly one thing.
+- **RISKY** – works, but only just. That means a preferred-affinity term or one of several OR'd terms that matches nothing, a missing `imagePullSecrets` entry (the kubelet pulls without it), a deprecated label, or (with `--risky`) a selector that matches exactly one thing.
 - **INFO** – could not be checked with the data given, e.g. a nodeSelector when only manifests are loaded.
 
 **What it does not flag:** empty selectors (`{}` means "everything"), references marked `optional: true`, `storageClassName: ""`, Services without a selector, objects every cluster has (`default` ServiceAccount, `kube-root-ca.crt`, `system-*-critical` PriorityClasses), and finished Pods. Pods owned by a controller are checked through the controller's template, so a missing Secret in a 500-replica Deployment is one finding, not 500.
@@ -132,7 +132,7 @@ node-selector    DaemonSet/kube-system/agent  spec.template.spec.nodeSelector
 calico-bgppeer-node-selector BGPPeer/rr                      # cluster-scoped
 ```
 
-`<Kind>/<name>` (two parts) is for cluster-scoped objects only. When a rule's path matches several values, field paths get a `#N` suffix (`spec.filters[*]#2`); a field glob written without it still matches.
+`<Kind>/<name>` (two parts) is for cluster-scoped objects only; using it for a namespaced built-in kind prints a warning. `#` starts a comment at the start of a line or after a space. When a rule's path matches several values, field paths get a `#N` suffix (`spec.filters[*]#2`); a field glob written without it still matches.
 
 Suppressed findings are counted in the summary and shown with `--show-suppressed`. SARIF output always includes them, with a `suppressions` entry (`inSource` for the annotation, `external` for the ignore file), so code scanning shows them as dismissed rather than fixed.
 
@@ -152,6 +152,8 @@ The tools complement each other. kubent tells you which **APIs** disappear in an
 
 - Key existence inside Secrets/ConfigMaps (`secretKeyRef.key`) is not checked, because their data is never read.
 - Tolerations of removed taints (e.g. the `node-role.kubernetes.io/master` taint), RoleBinding subjects and Gateway API references are not checked yet.
+- The `node-role.kubernetes.io/master` removal in 1.24 was a kubeadm change. k3s and RKE2 keep the label, so it is not simulated when the server version says `+k3s` or `+rke2`. Offline, or for other distributions that keep it, override the data with `--label-changes`.
+- `topologyKey` values and StatefulSet `serviceName` are not checked.
 - Node pools scaled to zero by an autoscaler make valid node selectors look BROKEN in live mode; suppress them.
 - SARIF locations point to the start of the YAML document, not the exact field.
 

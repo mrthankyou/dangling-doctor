@@ -180,3 +180,24 @@ func TestParseValidation(t *testing.T) {
 		t.Errorf("kind should default to Node: %+v, %v", cs, err)
 	}
 }
+
+func TestRegressionDistributionExceptions(t *testing.T) {
+	for v, want := range map[string]string{"1.30.4+k3s1": "k3s", "v1.29.3+rke2r1": "rke2", "1.30.4": "", "1.30.4-eks-1": ""} {
+		if got := Distribution(v); got != want {
+			t.Errorf("Distribution(%q) = %q, want %q", v, got, want)
+		}
+	}
+	all := Default()
+	k3s := ForDistribution(all, "k3s")
+	if len(k3s) != len(all)-1 {
+		t.Errorf("k3s should drop exactly the master-label removal: %d of %d kept", len(k3s), len(all))
+	}
+	for _, c := range k3s {
+		if c.Key == "node-role.kubernetes.io/master" {
+			t.Error("k3s keeps the master label")
+		}
+	}
+	if len(ForDistribution(all, "")) != len(all) {
+		t.Error("unknown distribution must keep every change")
+	}
+}

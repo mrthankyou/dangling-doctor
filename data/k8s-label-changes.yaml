@@ -5,6 +5,9 @@
 #   action: deprecated  the label is still applied but has a replacement.
 #                       Selectors that need it are RISKY under --target-version.
 #
+#   exceptDistributions  distributions that keep applying the label; detected
+#                       from the server version (for example v1.30.4+k3s1).
+#
 # Override this file with --label-changes <file>.
 changes:
   - key: node-role.kubernetes.io/master
@@ -13,6 +16,8 @@ changes:
     removedIn: "1.24"
     replacement: node-role.kubernetes.io/control-plane
     note: kubeadm stopped applying this label in 1.24 (the cause of Reddit's Pi Day outage)
+    # k3s and RKE2 still label their server nodes with it.
+    exceptDistributions: [k3s, rke2]
 
   - key: beta.kubernetes.io/os
     kind: Node

@@ -503,3 +503,73 @@ func TestRegressionUnlistedSecondTargetGroup(t *testing.T) {
 	inv.Unlisted[schema.GroupKind{Group: "b.example.com", Kind: "Gadget"}] = "list is forbidden"
 	expect(t, run(t, rs, inv, resolve.Options{}), "INFO w Widget/default/w spec.g")
 }
+
+// A user rule that names a Calico kind under one group only, next to the
+// built-in rules that name both, must still see every object.
+func TestRegressionRulesNamingDifferentGroups(t *testing.T) {
+	user, err := parse(t, `
+- {id: w, type: name, resource: {group: example.com, kind: Widget, scope: Namespaced}, path: "{.spec.filter}", target: {group: projectcalico.org, kind: BGPFilter, scope: cluster}}
+- {id: v3peer, type: name, resource: {group: projectcalico.org, kind: BGPPeer, scope: Cluster}, path: "{.spec.filters[*]}", target: {groups: [projectcalico.org, crd.projectcalico.org], kind: BGPFilter, scope: cluster}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := cluster + `apiVersion: crd.projectcalico.org/v1
+kind: BGPFilter
+metadata: {name: f1}
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata: {name: w, namespace: default}
+spec: {filter: f1}
+---
+apiVersion: projectcalico.org/v3
+kind: BGPPeer
+metadata: {name: p}
+spec: {filters: [f1, nope]}
+`
+	expect(t, run(t, append(builtin(t), user...), testutil.Cluster(t, y), resolve.Options{}),
+		"BROKEN calico-bgppeer-filter BGPPeer/p spec.filters[*]#2",
+		"BROKEN v3peer BGPPeer/p spec.filters[*]#2")
+}
+
+// A rule that lists a built-in kind under another group must not move the
+// built-in objects away from the built-in checks.
+func TestRegressionRuleNamingBuiltinKind(t *testing.T) {
+	rs, err := parse(t, `
+- {id: w, type: name, resource: {group: example.com, kind: Widget, scope: Namespaced}, path: "{.spec.secret}", target: {groups: [x.io, ""], kind: Secret}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := cluster + `apiVersion: v1
+kind: Secret
+metadata: {name: s, namespace: default}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: user, namespace: default}
+spec: {containers: [{name: c, image: x, envFrom: [{secretRef: {name: s}}]}]}
+`
+	inv := testutil.Cluster(t, y)
+	expect(t, run(t, rs, inv, resolve.Options{}))
+	if inv.Get(model.SecretGK, "default", "s") == nil {
+		t.Error("the Secret was moved out of its built-in group")
+	}
+}
+
+// A kind whose discovery failed keeps that reason; it is not blamed on the
+// snapshot.
+func TestRegressionPrepareKeepsUnlistedReason(t *testing.T) {
+	rs, err := parse(t, `
+- {id: w, type: name, resource: {group: example.com, kind: Widget, scope: Namespaced}, path: "{.spec.g}", target: {group: agg.example.com, kind: Gadget, scope: cluster}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := testutil.Cluster(t, cluster+"apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w, namespace: default}\nspec: {g: g1}\n")
+	gk := schema.GroupKind{Group: "agg.example.com", Kind: "Gadget"}
+	inv.Checked = map[schema.GroupKind]bool{{Group: "example.com", Kind: "Widget"}: true}
+	inv.Unlisted[gk] = "API discovery failed: boom"
+	rules.Prepare(inv, rs)
+	if inv.Unlisted[gk] != "API discovery failed: boom" || len(inv.Warnings) != 0 {
+		t.Errorf("reason %q, warnings %v", inv.Unlisted[gk], inv.Warnings)
+	}
+}

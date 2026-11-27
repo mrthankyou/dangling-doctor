@@ -230,3 +230,16 @@ metadata: {name: p, namespace: x, labels: {app: web}}
 		}
 	}
 }
+
+// Objects with only generateName were skipped, so their references were
+// never checked.
+func TestRegressionGenerateNameIsLoaded(t *testing.T) {
+	inv := inventory.New()
+	y := "apiVersion: batch/v1\nkind: Job\nmetadata: {generateName: migrate-, namespace: a}\nspec: {}\n"
+	if err := LoadFiles(inv, []string{"-"}, FileOptions{Stdin: strings.NewReader(y)}); err != nil {
+		t.Fatal(err)
+	}
+	if inv.Get(schema.GroupKind{Group: "batch", Kind: "Job"}, "a", "migrate-*") == nil || len(inv.Warnings) != 0 {
+		t.Errorf("objects %v, warnings %v", inv.All(), inv.Warnings)
+	}
+}

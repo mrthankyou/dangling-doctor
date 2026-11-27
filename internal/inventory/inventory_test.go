@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
 	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
 	"github.com/mrthankyou/kubectl-dangling/internal/model"
 	"github.com/mrthankyou/kubectl-dangling/internal/selector"
@@ -395,5 +397,16 @@ func BenchmarkBuildIndex10kPods(b *testing.B) {
 		inv := bigInventory(10000, 100)
 		b.StartTimer()
 		inv.Pods()
+	}
+}
+
+// Snapshots written before Listed existed only have Partial entries.
+func TestRegressionUnifyKeepsPartialFromOldSnapshots(t *testing.T) {
+	inv := inventory.New()
+	k := schema.GroupKind{Group: "b.io", Kind: "K"}
+	inv.Partial[k] = "ns"
+	inv.Unify("K", []string{"a.io", "b.io"})
+	if inv.Partial[schema.GroupKind{Group: "a.io", Kind: "K"}] != "ns" {
+		t.Errorf("partial %v", inv.Partial)
 	}
 }

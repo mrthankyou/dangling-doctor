@@ -239,7 +239,19 @@ func (o *options) loadLive(ctx context.Context, inv *inventory.Inventory, rs []*
 	if err != nil {
 		return err
 	}
-	return source.LoadLive(ctx, clients, inv, source.LiveOptions{Extra: extraKinds(rs), Namespace: o.namespace})
+	if err := source.LoadLive(ctx, clients, inv, source.LiveOptions{Extra: extraKinds(rs), Namespace: o.namespace}); err != nil {
+		return err
+	}
+	if len(inv.Listed) == 0 && len(inv.Unlisted) > 0 {
+		// Reporting "no dangling references" would be a lie.
+		var reason string
+		for _, r := range inv.Unlisted {
+			reason = r // the reasons are almost always the same ("list is forbidden")
+			break
+		}
+		return fmt.Errorf("could not list any of %d resource kinds (%s); check the permissions of the user you run as (deploy/clusterrole.yaml has the ones needed)", len(inv.Unlisted), reason)
+	}
+	return nil
 }
 
 func (o *options) runSnapshot(ctx context.Context) error {
@@ -324,7 +336,9 @@ func (o *options) check(ctx context.Context) error {
 		return err
 	}
 
-	// Upgrade plan.
+	// Upgrade plan. Label changes that a distribution does not make (k3s
+	// keeps the master label) are dropped when the distribution is known.
+	changes = upgrade.ForDistribution(changes, upgrade.Distribution(inv.ServerVersion))
 	ropts := resolve.Options{Risky: o.risky, Changes: changes, AssumeExternal: map[string]bool{}}
 	for _, k := range o.assumeExternal {
 		ropts.AssumeExternal[strings.ToLower(strings.TrimSpace(k))] = true
@@ -437,5 +451,11 @@ func (o *options) loadIgnoreFile() (*suppress.Set, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }() // read-only file
-	return suppress.Parse(f, path)
+	set, err := suppress.Parse(f, path)
+	if set != nil {
+		for _, w := range set.Warnings {
+			fmt.Fprintln(o.stderr, "warning:", w)
+		}
+	}
+	return set, err
 }

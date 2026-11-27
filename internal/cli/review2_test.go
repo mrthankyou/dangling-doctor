@@ -8,8 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
+	fakedynamic "k8s.io/client-go/dynamic/fake"
+	fakemetadata "k8s.io/client-go/metadata/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
 )
@@ -158,5 +164,41 @@ spec: {cidr: 10.0.0.0/16, nodeSelector: "has("}
 	r = cli(t, m, nil, "-f", "-", "-o", "sarif")
 	if !strings.Contains(r.stdout, `"selector-parse-error"`) || !strings.Contains(r.stdout, `"inSource"`) {
 		t.Errorf("SARIF must contain the suppressed parse error with an inSource suppression:\n%s", r.stdout)
+	}
+}
+
+// With every LIST forbidden the tool reported a clean cluster and exit 0.
+func TestRegressionNothingListableIsAnError(t *testing.T) {
+	fc := testutil.NewFakeCluster(t, "v1.31.0", brokenService)
+	deny := func(a k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: a.GetResource().Resource}, "", errors.New("denied"))
+	}
+	fc.Clients.Dynamic.(*fakedynamic.FakeDynamicClient).PrependReactor("list", "*", deny)
+	fc.Clients.Metadata.(*fakemetadata.FakeMetadataClient).PrependReactor("list", "*", deny)
+	r := cli(t, "", fc.Connect())
+	if r.code != ExitError || !strings.Contains(r.stderr, "could not list any of") {
+		t.Errorf("%+v", r)
+	}
+}
+
+// k3s keeps labelling servers node-role.kubernetes.io/master, so its
+// removal in 1.24 (a kubeadm change) must not be simulated there.
+func TestRegressionK3sKeepsMasterLabel(t *testing.T) {
+	y := `
+apiVersion: v1
+kind: Node
+metadata: {name: s1, labels: {node-role.kubernetes.io/master: "true"}}
+---
+apiVersion: crd.projectcalico.org/v1
+kind: BGPPeer
+metadata: {name: rr}
+spec: {peerSelector: has(node-role.kubernetes.io/master)}
+`
+	args := []string{"--current-version", "1.23", "--target-version", "1.24"}
+	if r := cli(t, "", testutil.NewFakeCluster(t, "v1.23.17+k3s1", y).Connect(), args...); r.code != ExitClean {
+		t.Errorf("k3s: %+v", r)
+	}
+	if r := cli(t, "", testutil.NewFakeCluster(t, "v1.23.17", y).Connect(), args...); r.code != ExitFindings || !strings.Contains(r.stdout, "upgrade-label-removed") {
+		t.Errorf("kubeadm-style cluster: %+v", r)
 	}
 }

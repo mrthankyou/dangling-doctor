@@ -21,6 +21,43 @@ type Change struct {
 	DeprecatedIn string `json:"deprecatedIn,omitempty"`
 	Replacement  string `json:"replacement,omitempty"`
 	Note         string `json:"note,omitempty"`
+	// ExceptDistributions lists distributions that keep applying the label
+	// (for example k3s), detected from the server version's build suffix.
+	ExceptDistributions []string `json:"exceptDistributions,omitempty"`
+}
+
+// Distribution guesses the Kubernetes distribution from a server version
+// such as "1.30.4+k3s1" or "v1.29.3+rke2r1". It returns "" when unknown.
+func Distribution(serverVersion string) string {
+	i := strings.Index(serverVersion, "+")
+	if i < 0 {
+		return ""
+	}
+	build := strings.ToLower(serverVersion[i+1:])
+	for _, d := range []string{"rke2", "k3s"} {
+		if strings.HasPrefix(build, d) {
+			return d
+		}
+	}
+	return ""
+}
+
+// ForDistribution drops the changes that do not apply to a distribution.
+func ForDistribution(changes []Change, dist string) []Change {
+	if dist == "" {
+		return changes
+	}
+	var out []Change
+	for _, c := range changes {
+		skip := false
+		for _, d := range c.ExceptDistributions {
+			skip = skip || strings.EqualFold(d, dist)
+		}
+		if !skip {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 type file struct {

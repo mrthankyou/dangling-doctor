@@ -68,8 +68,19 @@ func (inv *Inventory) Unify(kind string, groups []string) {
 	listed, unlisted, partial := false, "", ""
 	for _, g := range groups {
 		k := schema.GroupKind{Group: g, Kind: kind}
-		if inv.Listed[k] {
-			if _, bad := inv.Unlisted[k]; !bad && (!listed || partial != "") {
+		// Snapshots written before Listed existed: a partial entry, or
+		// cluster objects without an unlisted entry, also mean it was read.
+		_, isPartial := inv.Partial[k]
+		_, isUnlisted := inv.Unlisted[k]
+		fromCluster := false
+		for _, o := range inv.objs[k] {
+			if o.Source == nil {
+				fromCluster = true
+				break
+			}
+		}
+		if inv.Listed[k] || isPartial || (fromCluster && !isUnlisted) {
+			if !isUnlisted && (!listed || partial != "") {
 				listed, partial = true, inv.Partial[k]
 			}
 		} else if r, bad := inv.Unlisted[k]; bad && unlisted == "" {

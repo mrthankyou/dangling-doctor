@@ -79,6 +79,9 @@ type Rule struct {
 	jp     *jsonpath.JSONPath
 	nameRe *regexp.Regexp
 	file   string
+	// Set by Prepare: the group objects of a kind named under several
+	// groups are stored under.
+	resourceHome, targetHome schema.GroupKind
 }
 
 // AllGroups returns the API groups the rule's resource may be served under.
@@ -294,47 +297,118 @@ func (r *Rule) fieldPath(i, n int) string {
 // never looked for are marked unlisted, so references to them are INFO
 // instead of BROKEN.
 func Prepare(inv *inventory.Inventory, rs []*Rule) {
-	type kind struct {
-		groups []string
+	// Groups that any rule names together for a kind form one set, with the
+	// first group seen as its home. Two rules naming [a, b] and [b] share a
+	// set; an unrelated CRD with the same kind name in group x does not.
+	type set struct {
 		kind   string
+		groups []string
 	}
-	var kinds []kind
+	var sets []*set
+	find := func(kind, g string) *set {
+		for _, st := range sets {
+			if st.kind == kind && contains(st.groups, g) {
+				return st
+			}
+		}
+		return nil
+	}
+	join := func(kind string, groups []string) {
+		var st *set
+		for _, g := range groups {
+			if other := find(kind, g); other != nil && other != st {
+				if st == nil {
+					st = other
+					continue
+				}
+				for _, og := range other.groups { // merge other into st
+					if !contains(st.groups, og) {
+						st.groups = append(st.groups, og)
+					}
+				}
+				other.groups = nil
+			}
+		}
+		if st == nil {
+			st = &set{kind: kind}
+			sets = append(sets, st)
+		}
+		for _, g := range groups {
+			if !contains(st.groups, g) {
+				st.groups = append(st.groups, g)
+			}
+		}
+	}
 	for _, r := range rs {
-		kinds = append(kinds, kind{r.AllGroups(), r.Resource.Kind}, kind{r.TargetGroups(), r.Target.Kind})
+		join(r.Resource.Kind, r.AllGroups())
+		join(r.Target.Kind, r.TargetGroups())
 	}
-	if inv.Checked != nil {
-		warned := map[schema.GroupKind]bool{}
-		var missing []string
-		for _, k := range kinds {
-			canon := schema.GroupKind{Group: k.groups[0], Kind: k.kind}
-			if _, builtin := model.Namespaced(canon); builtin || warned[canon] {
-				continue
-			}
-			looked := false
-			for _, g := range k.groups {
-				looked = looked || inv.Checked[schema.GroupKind{Group: g, Kind: k.kind}]
-			}
-			if !looked {
-				warned[canon] = true
-				inv.Unlisted[canon] = "not in the snapshot"
-				missing = append(missing, k.kind)
+
+	var missing []string
+	for _, st := range sets {
+		if len(st.groups) == 0 {
+			continue
+		}
+		builtin := false
+		for _, g := range st.groups {
+			if _, known := model.Namespaced(schema.GroupKind{Group: g, Kind: st.kind}); known {
+				builtin = true // never move built-in objects; the built-in checks look them up
 			}
 		}
-		if len(missing) > 0 {
-			inv.Warnings = append(inv.Warnings, fmt.Sprintf("the snapshot has no data for %s: it was taken without the rules that need them; take a new snapshot with the same --rules", strings.Join(missing, ", ")))
+		if builtin {
+			continue
+		}
+		home := schema.GroupKind{Group: st.groups[0], Kind: st.kind}
+		if inv.Checked != nil {
+			looked, unlisted := false, false
+			for _, g := range st.groups {
+				k := schema.GroupKind{Group: g, Kind: st.kind}
+				looked = looked || inv.Checked[k]
+				_, bad := inv.Unlisted[k]
+				unlisted = unlisted || bad
+			}
+			if !looked && !unlisted {
+				inv.Unlisted[home] = "not in the snapshot"
+				missing = append(missing, st.kind)
+			}
+		}
+		inv.Unify(st.kind, st.groups)
+		for _, r := range rs {
+			if r.Resource.Kind == st.kind && contains(st.groups, r.AllGroups()[0]) {
+				r.resourceHome = home
+			}
+			if r.Target.Kind == st.kind && contains(st.groups, r.TargetGroups()[0]) {
+				r.targetHome = home
+			}
 		}
 	}
-	for _, k := range kinds {
-		inv.Unify(k.kind, k.groups)
+	if len(missing) > 0 {
+		inv.Warnings = append(inv.Warnings, fmt.Sprintf("the snapshot has no data for %s: it was taken without the rules that need them; take a new snapshot with the same --rules", strings.Join(missing, ", ")))
 	}
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 // Extract returns the references this rule finds in the inventory.
 func (r *Rule) Extract(inv *inventory.Inventory) []model.Reference {
 	var refs []model.Reference
-	// Prepare stored targets served under several groups under the first.
+	// Prepare stores a kind named under several groups under one home group.
 	target := schema.GroupKind{Group: r.TargetGroups()[0], Kind: r.Target.Kind}
-	for _, g := range r.AllGroups() {
+	if r.targetHome.Kind != "" {
+		target = r.targetHome
+	}
+	groups := r.AllGroups()
+	if r.resourceHome.Kind != "" {
+		groups = []string{r.resourceHome.Group}
+	}
+	for _, g := range groups {
 		for _, o := range inv.List(schema.GroupKind{Group: g, Kind: r.Resource.Kind}) {
 			results, err := r.jp.FindResults(o.Raw)
 			if err != nil {
