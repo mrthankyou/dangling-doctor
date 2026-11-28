@@ -114,8 +114,29 @@ func keyNames(key string, k schema.GroupKind) bool {
 	if strings.Contains(alnum(key), alnum(k.Kind)) {
 		return true
 	}
+	// Generic instance keys (RabbitmqCluster: app.kubernetes.io/name;
+	// Zalando postgresql: cluster-name), unless the resource is one that
+	// sits next to an app under the app's name and makes no pods.
+	if instanceKeys[key] || strings.HasSuffix(key, "cluster-name") {
+		return !companionGroups[k.Group] && !companionKinds[k.Kind]
+	}
 	prefix, _, found := strings.Cut(key, "/")
 	return found && prefix != "" && (k.Group == prefix || strings.HasSuffix(k.Group, "."+prefix))
+}
+
+var instanceKeys = map[string]bool{"app.kubernetes.io/name": true, "app.kubernetes.io/instance": true}
+
+// companionGroups and companionKinds make no pods: monitoring, certificates,
+// secrets, routing and autoscaling resources named after the app.
+var companionGroups = map[string]bool{
+	"cert-manager.io": true, "external-secrets.io": true, "bitnami.com": true, "keda.sh": true,
+	"autoscaling.k8s.io": true, "gateway.networking.k8s.io": true, "networking.istio.io": true,
+	"security.istio.io": true, "traefik.io": true, "traefik.containo.us": true, "configuration.konghq.com": true,
+	"cilium.io": true, "crd.projectcalico.org": true, "projectcalico.org": true, "policy.linkerd.io": true,
+}
+var companionKinds = map[string]bool{
+	"ServiceMonitor": true, "PodMonitor": true, "PrometheusRule": true, "Probe": true,
+	"ScrapeConfig": true, "AlertmanagerConfig": true,
 }
 
 func alnum(s string) string {
@@ -178,7 +199,7 @@ func (r *resolver) findCreators(resources []schema.GroupResource) map[string]str
 			// an admin-like role (Argo CD's controller, a GitOps agent):
 			// it says nothing about what this namespace creates, and
 			// trusting it would hide every typo.
-			if !hasAny(rule["verbs"], "create", "*") || rule["resourceNames"] != nil {
+			if !hasAny(rule["verbs"], "create", "*") || hasItems(rule["resourceNames"]) {
 				continue
 			}
 			for _, gr := range resources {
@@ -222,6 +243,11 @@ func (r *resolver) findCreators(resources []schema.GroupResource) map[string]str
 		}
 	}
 	return out
+}
+
+func hasItems(v interface{}) bool {
+	l, _ := v.([]interface{})
+	return len(l) > 0
 }
 
 func sortedKeys(m map[string]bool) []string {

@@ -308,15 +308,15 @@ func (r *Rule) fieldPath(i, n int) string {
 }
 
 // Scopes says, for the kinds the rules name, whether they are namespaced:
-// a resource's declared scope, else what the target scope implies (same or
-// all: namespaced; cluster: cluster-scoped). Manifests loading uses it for
-// kinds whose CRD is not in the input.
+// a resource's declared scope, else what the target scope implies (same:
+// namespaced; cluster: cluster-scoped; all says nothing). Manifests loading
+// uses it for kinds whose CRD is not in the input.
 func Scopes(rs []*Rule) map[schema.GroupKind]bool {
 	out := map[schema.GroupKind]bool{}
 	for _, r := range rs {
-		if r.Target.Scope != "" {
+		if r.Target.Scope == "same" || r.Target.Scope == "cluster" {
 			for _, g := range r.TargetGroups() {
-				out[schema.GroupKind{Group: g, Kind: r.Target.Kind}] = r.Target.Scope != "cluster"
+				out[schema.GroupKind{Group: g, Kind: r.Target.Kind}] = r.Target.Scope == "same"
 			}
 		}
 	}
@@ -492,7 +492,9 @@ func (r *Rule) scope(ref *model.Reference, o *model.Object, target schema.GroupK
 	case scope == "same" && o.Namespace == "":
 		scope = "all" // a cluster-scoped owner has no namespace to share
 	case scope == "":
-		if o.Namespace != "" {
+		// A namespace the loader assumed (no CRD in the input) is no
+		// reason to search only there.
+		if o.Namespace != "" && !o.GuessedNamespace {
 			scope = "same"
 		} else {
 			scope = "all"

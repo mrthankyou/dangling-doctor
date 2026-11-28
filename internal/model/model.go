@@ -69,6 +69,10 @@ type Object struct {
 	Annotations map[string]string
 	Raw         map[string]interface{}
 	Source      *SourcePos
+	// GuessedNamespace is set when a manifest had no namespace and the
+	// kind's scope was unknown (no CRD in the input), so the default
+	// namespace was assumed.
+	GuessedNamespace bool
 }
 
 // GK returns the object's group and kind.

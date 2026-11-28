@@ -108,15 +108,16 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 	if len(docs) == 0 && len(paths) > 0 {
 		// Usually a render step that failed without stopping the pipe
 		// (helm template ... | kubectl dangling -f -): no input is not a
-		// clean result.
-		return fmt.Errorf("no Kubernetes objects found in %s", strings.Join(paths, ", "))
+		// clean result. An explicit empty List is input (an empty doc).
+		msg := fmt.Sprintf("no Kubernetes objects found in %s", strings.Join(paths, ", "))
+		if len(inv.Warnings) > 0 {
+			msg += ":\n  " + strings.Join(inv.Warnings, "\n  ")
+		}
+		return fmt.Errorf("%s", msg)
 	}
 
 	// CRDs in the input tell us the scope of their kinds.
 	scopes := map[schema.GroupKind]bool{}
-	for k, v := range opts.Scopes {
-		scopes[k] = v
-	}
 	for _, d := range docs {
 		if kind, _ := d.raw["kind"].(string); kind != "CustomResourceDefinition" {
 			continue
@@ -155,6 +156,9 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 				}
 			}
 		}
+		if d.raw == nil {
+			continue // an empty List
+		}
 		o := model.NewObject(d.raw, d.src)
 		if o == nil {
 			// A kind but no usable name: usually an unquoted YAML 1.1
@@ -163,6 +167,8 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 				d.src.File, d.src.Line, d.raw["kind"]))
 			continue
 		}
+		// Scope, most reliable first: built-in kinds, a CRD in the input,
+		// the cluster's own objects (a snapshot), the rule files.
 		namespaced, known := model.Namespaced(o.GK())
 		if !known {
 			namespaced, known = scopes[o.GK()]
@@ -171,12 +177,16 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 			namespaced, known = clusterScope(inv, o.GK())
 		}
 		if !known {
+			namespaced, known = opts.Scopes[o.GK()]
+		}
+		if !known {
 			// A custom resource whose CRD is not in the input. Most are
 			// namespaced, and leaving it in namespace "" would hide it from
 			// every namespaced search (an Argo Rollout's pods, a Kafka a
-			// selector names). Cluster-scoped targets are found anyway:
-			// rules search them in every namespace.
+			// selector names). Rules do not narrow their search to an
+			// assumed namespace (GuessedNamespace).
 			namespaced = true
+			o.GuessedNamespace = o.Namespace == ""
 		}
 		switch {
 		case namespaced && o.Namespace == "":
@@ -375,6 +385,9 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 			// Typed lists from the API (a PodList) omit each item's kind
 			// and apiVersion; they are the list's.
 			itemKind := strings.TrimSuffix(kind, "List")
+			if len(items) == 0 {
+				docs = append(docs, doc{nil, src}) // input, though no objects
+			}
 			for _, it := range items {
 				if m, ok := it.(map[string]interface{}); ok {
 					if k, _ := m["kind"].(string); k == "" && kind != "List" {

@@ -274,8 +274,11 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 		}
 		if target == model.PodGK {
 			// Pods that are not running now (a CronJob's) are only known
-			// from their workloads' templates.
-			for _, k := range model.WorkloadKinds {
+			// from their Job or CronJob template. Other workloads' pods
+			// run, so the Pod list has them: an unreadable kind there (an
+			// older ClusterRole without replicationcontrollers) must not
+			// turn every pod-selector miss into INFO.
+			for _, k := range []schema.GroupKind{model.JobGK, model.CronJobGK} {
 				if why, bad := r.inv.Unlisted[k]; bad {
 					return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
 						Reason: fmt.Sprintf("not checked: %s objects, whose pod templates may match, could not be read (%s; %s)", k.Kind, why, reason)}

@@ -52,3 +52,14 @@ func TestRegressionReview7Rules(t *testing.T) {
 		})
 	}
 }
+
+// A rule on an unknown kind whose namespace the loader assumed searches
+// every namespace, as it does when the object comes from a cluster.
+func TestRegressionGuessedNamespaceSearchesAll(t *testing.T) {
+	rs, err := parse(t, `- {id: w, type: name, resource: {group: x.io, kind: ClusterThing}, path: "{.spec.secret}", target: {kind: Secret}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := "apiVersion: x.io/v1\nkind: ClusterThing\nmetadata: {name: c}\nspec: {secret: s}\n---\napiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: vault}\n"
+	expect(t, run(t, rs, testutil.Cluster(t, y), resolve.Options{}))
+}

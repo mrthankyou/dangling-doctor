@@ -87,6 +87,15 @@ var LegacyGroups = map[schema.GroupKind]string{
 	{Group: "extensions", Kind: "Ingress"}:    "networking.k8s.io",
 }
 
+// Canonical maps a kind served under a retired group to its current group
+// (extensions/Deployment to apps/Deployment); other kinds are returned as is.
+func Canonical(k schema.GroupKind) schema.GroupKind {
+	if g, legacy := LegacyGroups[k]; legacy {
+		k.Group = g
+	}
+	return k
+}
+
 // Namespaced reports whether a built-in kind is namespaced. The second
 // result is false for kinds the table does not know.
 func Namespaced(k schema.GroupKind) (namespaced, known bool) {
@@ -103,9 +112,6 @@ func Namespaced(k schema.GroupKind) (namespaced, known bool) {
 	}
 	return false, false
 }
-
-// WorkloadKinds are the built-in kinds with a pod template.
-var WorkloadKinds = []schema.GroupKind{DeploymentGK, StatefulSetGK, DaemonSetGK, ReplicaSetGK, RCGK, JobGK, CronJobGK}
 
 // InfraKinds are provided by the cluster rather than by application
 // manifests. With manifests alone a miss on them cannot be judged.

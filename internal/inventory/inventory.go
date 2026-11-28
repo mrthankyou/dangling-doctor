@@ -3,7 +3,9 @@
 package inventory
 
 import (
+	"fmt"
 	"sort"
+	"strconv"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -53,7 +55,9 @@ func New() *Inventory {
 func key(ns, name string) string { return ns + "/" + name }
 
 // Add stores an object, replacing any earlier one with the same identity.
-func (inv *Inventory) Add(o *model.Object) { inv.addAs(o.GK(), o) }
+// Kinds of retired groups (extensions/v1beta1) are stored under their
+// current group, so a manifest replaces the cluster's copy of the object.
+func (inv *Inventory) Add(o *model.Object) { inv.addAs(model.Canonical(o.GK()), o) }
 
 // Unify treats one kind served under several API groups (Calico's
 // crd.projectcalico.org and projectcalico.org) as one: objects of every group
@@ -128,12 +132,12 @@ func (inv *Inventory) addAs(k schema.GroupKind, o *model.Object) {
 
 // Get looks an object up by kind, namespace and name.
 func (inv *Inventory) Get(k schema.GroupKind, ns, name string) *model.Object {
-	return inv.objs[k][key(ns, name)]
+	return inv.objs[model.Canonical(k)][key(ns, name)]
 }
 
 // List returns all objects of a kind in a stable order.
 func (inv *Inventory) List(k schema.GroupKind) []*model.Object {
-	m := inv.objs[k]
+	m := inv.objs[model.Canonical(k)]
 	out := make([]*model.Object, 0, len(m))
 	for _, o := range m {
 		out = append(out, o)
@@ -195,36 +199,18 @@ func (inv *Inventory) Controller(o *model.Object) *model.Object {
 		if gk == model.NodeGK {
 			continue // mirror (static) pods: the node runs them, it does not group them
 		}
-		// The owner may be stored under a retired group (extensions) or
-		// the current one, whichever the reference names.
-		for _, k := range legacyAliases(gk) {
-			// A namespaced object's owner is in its namespace or cluster-scoped.
-			if owner := inv.Get(k, o.Namespace, name); owner != nil {
+		// A namespaced object's owner is in its namespace or cluster-scoped.
+		// Get maps a retired group (extensions) to the current one.
+		if owner := inv.Get(gk, o.Namespace, name); owner != nil {
+			return owner
+		}
+		if o.Namespace != "" {
+			if owner := inv.Get(gk, "", name); owner != nil {
 				return owner
-			}
-			if o.Namespace != "" {
-				if owner := inv.Get(k, "", name); owner != nil {
-					return owner
-				}
 			}
 		}
 	}
 	return nil
-}
-
-// legacyAliases returns k and the other groups the same kind is served
-// under (extensions/Deployment and apps/Deployment).
-func legacyAliases(k schema.GroupKind) []schema.GroupKind {
-	out := []schema.GroupKind{k}
-	if g, legacy := model.LegacyGroups[k]; legacy {
-		return append(out, schema.GroupKind{Group: g, Kind: k.Kind})
-	}
-	for old, g := range model.LegacyGroups {
-		if old.Kind == k.Kind && g == k.Group {
-			out = append(out, old)
-		}
-	}
-	return out
 }
 
 // WorkloadController returns o's controller if that controller has a pod
@@ -274,41 +260,82 @@ func Finished(o *model.Object) bool {
 }
 
 // Idle reports whether a workload runs no pods and never will on its own:
-// a finished Job, or a ReplicaSet scaled to zero by a controller (an old
-// revision), even when that controller (an Argo Rollout, say) was not listed.
-func Idle(o *model.Object) bool {
+// a finished Job, or an old revision of a controller: a ReplicaSet scaled
+// to zero while a sibling (same controller) runs or is newer. This holds
+// even when the controller (an Argo Rollout, say) was not listed. The
+// newest ReplicaSet of a controller scaled to zero is kept: its template
+// is what will run again.
+func (inv *Inventory) Idle(o *model.Object) bool {
 	if JobFinished(o) {
 		return true
 	}
-	k := o.GK()
-	if g, legacy := model.LegacyGroups[k]; legacy {
-		k.Group = g
-	}
-	if k != model.ReplicaSetGK || !hasController(o) {
+	if model.Canonical(o.GK()) != model.ReplicaSetGK || !zeroReplicas(o) {
 		return false
 	}
-	v, found, _ := unstructured.NestedFieldNoCopy(o.Raw, "spec", "replicas")
-	switch n := v.(type) {
-	case int64:
-		return found && n == 0
-	case float64:
-		return found && n == 0
-	case int:
-		return found && n == 0
+	owner := controllerRef(o)
+	if owner == "" {
+		return false
+	}
+	for _, s := range inv.List(model.ReplicaSetGK) {
+		if s == o || s.Namespace != o.Namespace || controllerRef(s) != owner {
+			continue
+		}
+		if !zeroReplicas(s) || newer(s, o) {
+			return true
+		}
 	}
 	return false
 }
 
-func hasController(o *model.Object) bool {
+func zeroReplicas(o *model.Object) bool {
+	v, found, _ := unstructured.NestedFieldNoCopy(o.Raw, "spec", "replicas")
+	if !found {
+		return false // defaults to 1
+	}
+	switch n := v.(type) {
+	case int64:
+		return n == 0
+	case float64:
+		return n == 0
+	case int:
+		return n == 0
+	}
+	return false
+}
+
+// controllerRef identifies o's controller ownerReference, or "".
+func controllerRef(o *model.Object) string {
 	refs, _, _ := unstructured.NestedSlice(o.Raw, "metadata", "ownerReferences")
 	for _, r := range refs {
 		if ref, ok := r.(map[string]interface{}); ok {
 			if c, _ := ref["controller"].(bool); c {
-				return true
+				return fmt.Sprintf("%v/%v/%v", ref["kind"], ref["name"], ref["uid"])
 			}
 		}
 	}
-	return false
+	return ""
+}
+
+// newer reports whether ReplicaSet a is a later revision than b: by the
+// revision annotation Deployments and Argo Rollouts set, else by creation
+// time (RFC 3339 strings sort in time order).
+func newer(a, b *model.Object) bool {
+	ra, rb := revision(a), revision(b)
+	if ra != rb {
+		return ra > rb
+	}
+	ta, _, _ := unstructured.NestedString(a.Raw, "metadata", "creationTimestamp")
+	tb, _, _ := unstructured.NestedString(b.Raw, "metadata", "creationTimestamp")
+	return ta > tb
+}
+
+func revision(o *model.Object) int {
+	for _, k := range []string{"deployment.kubernetes.io/revision", "rollout.argoproj.io/revision"} {
+		if n, err := strconv.Atoi(o.Annotations[k]); err == nil {
+			return n
+		}
+	}
+	return 0
 }
 
 // JobFinished reports whether o is a Job that has completed or failed.
@@ -355,7 +382,7 @@ func (inv *Inventory) Pods() *Index {
 			// of a Deployment, a CronJob's Job) is covered by the
 			// controller's own template; old revisions run no pods. A
 			// finished Job's template runs no pods either.
-			if inv.WorkloadController(o) != nil || Idle(o) {
+			if inv.WorkloadController(o) != nil || inv.Idle(o) {
 				continue
 			}
 			tmpl, found, _ := unstructured.NestedMap(o.Raw, path...)

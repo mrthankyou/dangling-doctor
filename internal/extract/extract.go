@@ -160,7 +160,7 @@ func (e *extractor) workload(o *model.Object, k schema.GroupKind) {
 	if e.inv.WorkloadController(o) != nil {
 		return
 	}
-	if (k == model.PodGK && inventory.Finished(o)) || inventory.Idle(o) {
+	if (k == model.PodGK && inventory.Finished(o)) || e.inv.Idle(o) {
 		return // runs no pods: a finished Pod or Job, an old ReplicaSet
 	}
 	path := model.PodTemplatePath(k)
