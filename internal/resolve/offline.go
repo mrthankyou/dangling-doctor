@@ -174,11 +174,15 @@ func (r *resolver) findCreators(resources []schema.GroupResource) map[string]str
 		rules, _, _ := unstructured.NestedSlice(role.Raw, "rules")
 		for _, x := range rules {
 			rule, _ := x.(map[string]interface{})
-			if !hasAny(rule["verbs"], "create", "*") {
+			// resourceNames cannot authorize create. A wildcard resource is
+			// an admin-like role (Argo CD's controller, a GitOps agent):
+			// it says nothing about what this namespace creates, and
+			// trusting it would hide every typo.
+			if !hasAny(rule["verbs"], "create", "*") || rule["resourceNames"] != nil {
 				continue
 			}
 			for _, gr := range resources {
-				if hasAny(rule["apiGroups"], gr.Group, "*") && hasAny(rule["resources"], gr.Resource, "*") {
+				if hasAny(rule["apiGroups"], gr.Group, "*") && hasAny(rule["resources"], gr.Resource) {
 					return gr.Resource
 				}
 			}

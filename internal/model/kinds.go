@@ -104,6 +104,9 @@ func Namespaced(k schema.GroupKind) (namespaced, known bool) {
 	return false, false
 }
 
+// WorkloadKinds are the built-in kinds with a pod template.
+var WorkloadKinds = []schema.GroupKind{DeploymentGK, StatefulSetGK, DaemonSetGK, ReplicaSetGK, RCGK, JobGK, CronJobGK}
+
 // InfraKinds are provided by the cluster rather than by application
 // manifests. With manifests alone a miss on them cannot be judged.
 var InfraKinds = map[schema.GroupKind]bool{
@@ -115,6 +118,9 @@ var InfraKinds = map[schema.GroupKind]bool{
 // ("spec", "template" for most), or nil if the kind has none. For Pods the
 // object itself is the template and the path is empty but non-nil.
 func PodTemplatePath(k schema.GroupKind) []string {
+	if g, legacy := LegacyGroups[k]; legacy {
+		k.Group = g // extensions/v1beta1 Deployments, DaemonSets, ReplicaSets
+	}
 	switch k {
 	case PodGK:
 		return []string{}

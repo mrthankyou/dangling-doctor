@@ -37,7 +37,8 @@ jobs:
           # Secrets come from External Secrets in this example, so they are
           # not expected in the manifests.
           set +e
-          kubectl-dangling -f deploy/ -f rendered.yaml \
+          # -n: helm template does not write metadata.namespace.
+          kubectl-dangling -f deploy/ -f rendered.yaml -n my-namespace \
             --assume-external Secret \
             --target-version 1.33 \
             -o sarif > dangling.sarif

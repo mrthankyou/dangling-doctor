@@ -5,12 +5,15 @@ package source
 import (
 	"bufio"
 	"bytes"
+	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf16"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -102,6 +105,13 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 		}
 	}
 
+	if len(docs) == 0 && len(paths) > 0 {
+		// Usually a render step that failed without stopping the pipe
+		// (helm template ... | kubectl dangling -f -): no input is not a
+		// clean result.
+		return fmt.Errorf("no Kubernetes objects found in %s", strings.Join(paths, ", "))
+	}
+
 	// CRDs in the input tell us the scope of their kinds.
 	scopes := map[schema.GroupKind]bool{}
 	for k, v := range opts.Scopes {
@@ -160,15 +170,86 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 		if !known {
 			namespaced, known = clusterScope(inv, o.GK())
 		}
+		if !known {
+			// A custom resource whose CRD is not in the input. Most are
+			// namespaced, and leaving it in namespace "" would hide it from
+			// every namespaced search (an Argo Rollout's pods, a Kafka a
+			// selector names). Cluster-scoped targets are found anyway:
+			// rules search them in every namespace.
+			namespaced = true
+		}
 		switch {
-		case known && namespaced && o.Namespace == "":
+		case namespaced && o.Namespace == "":
 			setNamespace(o, defNS)
-		case known && !namespaced && o.Namespace != "":
+		case !namespaced && o.Namespace != "":
 			setNamespace(o, "")
+		}
+		// Manifests replace snapshot objects on purpose; two manifests for
+		// one object (dev and prod overlays, a patch next to its base) are
+		// a mix-up worth knowing about.
+		if prev := inv.Get(o.GK(), o.Namespace, o.Name); prev != nil && prev.Source != nil {
+			inv.Warnings = append(inv.Warnings, fmt.Sprintf("%s is defined twice (%s:%d and %s:%d); the later one is checked",
+				o.ID(), prev.Source.File, prev.Source.Line, d.src.File, d.src.Line))
 		}
 		inv.Add(o)
 	}
 	return nil
+}
+
+// toUTF8 transcodes UTF-16 input (PowerShell 5's default for "> file"),
+// recognised by its byte order mark, and drops a UTF-8 BOM.
+func toUTF8(data []byte) []byte {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(data, []byte{0xFE, 0xFF}):
+		order = binary.BigEndian
+	default:
+		return bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	}
+	data = data[2:]
+	u := make([]uint16, len(data)/2)
+	for i := range u {
+		u[i] = order.Uint16(data[2*i:])
+	}
+	return []byte(string(utf16.Decode(u)))
+}
+
+type jsonChunk struct {
+	text []byte
+	line int
+}
+
+// jsonStream splits JSON input into its values: one object, an array, or
+// several values one after another (jq output, NDJSON). ok is false when
+// the input is not JSON; it is then YAML, which may also start with "{".
+// A .json file must be JSON.
+func jsonStream(data []byte, isJSON bool) (out []jsonChunk, ok bool, err error) {
+	trimmed := bytes.TrimLeft(data, " \t\r\n")
+	if len(trimmed) == 0 || (trimmed[0] != '{' && trimmed[0] != '[') {
+		if isJSON && len(trimmed) > 0 {
+			return nil, false, fmt.Errorf("not a JSON object or array")
+		}
+		return nil, false, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	for {
+		start := dec.InputOffset()
+		var v json.RawMessage
+		if err := dec.Decode(&v); err == io.EOF {
+			return out, true, nil
+		} else if err != nil {
+			if isJSON {
+				return nil, false, err
+			}
+			return nil, false, nil // YAML flow syntax: {apiVersion: v1, ...}
+		}
+		// The value starts after any whitespace following start.
+		skip := len(data[start:]) - len(bytes.TrimLeft(data[start:], " \t\r\n"))
+		line := 1 + bytes.Count(data[:start+int64(skip)], []byte("\n"))
+		out = append(out, jsonChunk{[]byte(v), line})
+	}
 }
 
 // clusterScope tells a kind's scope from cluster objects (a snapshot)
@@ -206,13 +287,18 @@ func parseFile(path string) ([]doc, error) {
 // parseDocs splits a multi-document stream and decodes every document that
 // looks like a Kubernetes object. List kinds are expanded.
 func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
+	data = toUTF8(data)
 	type chunk struct {
 		text []byte
 		line int
 	}
 	var chunks []chunk
-	if isJSON {
-		chunks = []chunk{{data, 1}}
+	if js, ok, err := jsonStream(data, isJSON); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	} else if ok {
+		for _, c := range js {
+			chunks = append(chunks, chunk(c))
+		}
 	} else {
 		var cur bytes.Buffer
 		start, lineNo := 0, 0
@@ -227,7 +313,7 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 		sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
 		for sc.Scan() {
 			lineNo++
-			line := sc.Text()
+			line := strings.TrimPrefix(sc.Text(), "\ufeff") // a BOM where files were concatenated
 			// "..." ends a document; the next one may follow without "---".
 			if line == "..." || strings.HasPrefix(line, "... ") || strings.HasPrefix(line, "...\t") {
 				flush()
@@ -286,8 +372,17 @@ func parseDocs(data []byte, file string, isJSON bool) ([]doc, error) {
 		}
 		kind, _ := raw["kind"].(string)
 		if items, isList := raw["items"].([]interface{}); isList && strings.HasSuffix(kind, "List") {
+			// Typed lists from the API (a PodList) omit each item's kind
+			// and apiVersion; they are the list's.
+			itemKind := strings.TrimSuffix(kind, "List")
 			for _, it := range items {
 				if m, ok := it.(map[string]interface{}); ok {
+					if k, _ := m["kind"].(string); k == "" && kind != "List" {
+						m["kind"] = itemKind
+						if _, has := m["apiVersion"]; !has {
+							m["apiVersion"] = raw["apiVersion"]
+						}
+					}
 					docs = append(docs, doc{m, src})
 				}
 			}

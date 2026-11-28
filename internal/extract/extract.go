@@ -160,8 +160,8 @@ func (e *extractor) workload(o *model.Object, k schema.GroupKind) {
 	if e.inv.WorkloadController(o) != nil {
 		return
 	}
-	if k == model.PodGK && inventory.Finished(o) {
-		return
+	if (k == model.PodGK && inventory.Finished(o)) || inventory.Idle(o) {
+		return // runs no pods: a finished Pod or Job, an old ReplicaSet
 	}
 	path := model.PodTemplatePath(k)
 	tmplRaw := o.Raw
@@ -460,17 +460,28 @@ func (e *extractor) service(o *model.Object) {
 }
 
 func (e *extractor) pdb(o *model.Object) {
+	r := model.Reference{Check: CheckPDBSelector, Owner: o, FieldPath: "spec.selector", Target: model.PodGK}
 	raw, found, _ := unstructured.NestedMap(o.Raw, "spec", "selector")
-	if !found {
+	if !found { // absent or null
+		r.FixedSeverity = model.Broken
+		r.FixedReason = "the PodDisruptionBudget has no selector, and a null selector matches no pods: it protects nothing"
+		e.add(r)
 		return
 	}
 	var ls metav1.LabelSelector
-	r := model.Reference{Check: CheckPDBSelector, Owner: o, FieldPath: "spec.selector", Target: model.PodGK}
 	if err := convert(raw, &ls); err != nil {
 		e.sel(r, nil, err)
 		return
 	}
 	m, err := selector.FromLabelSelector(&ls)
+	if err == nil && m.Empty() && o.APIVersion == "policy/v1beta1" {
+		// policy/v1 made an empty selector match every pod in the
+		// namespace; in v1beta1 it matches none.
+		r.FixedSeverity = model.Broken
+		r.FixedReason = "in policy/v1beta1 an empty selector matches no pods: the PodDisruptionBudget protects nothing (in policy/v1 it would match every pod)"
+		e.add(r)
+		return
+	}
 	e.sel(r, m, err)
 }
 

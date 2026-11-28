@@ -61,7 +61,7 @@ kubectl dangling -n shop
 kubectl dangling --target-version 1.24
 
 # Rendered Helm chart, no cluster needed.
-helm template ./chart -n shop | kubectl dangling -f -
+helm template ./chart -n shop | kubectl dangling -f - -n shop
 
 # Manifests checked against a saved cluster snapshot (the CI setup).
 kubectl dangling snapshot > snap.json
@@ -116,7 +116,7 @@ When `-f` and `--snapshot` are combined, only the manifests are reported on; the
 
 ```sh
 helm template my-release charts/my-app -n my-namespace > rendered.yaml
-kubectl-dangling -f deploy/ -f rendered.yaml --assume-external Secret \
+kubectl-dangling -f deploy/ -f rendered.yaml -n my-namespace --assume-external Secret \
   --target-version 1.33 -o sarif > dangling.sarif
 ```
 

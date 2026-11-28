@@ -166,6 +166,13 @@ func (r *Rule) compile() error {
 	if r.Target.Scope == "same" && r.Resource.Scope == "Cluster" {
 		return fmt.Errorf("target.scope same needs a namespaced resource; resource.scope is Cluster (use all or cluster)")
 	}
+	if r.Target.Scope == "same" {
+		for _, g := range r.TargetGroups() {
+			if namespaced, known := model.Namespaced(schema.GroupKind{Group: g, Kind: r.Target.Kind}); known && !namespaced {
+				return fmt.Errorf("target.scope same needs a namespaced target; %s is cluster-scoped (use cluster)", r.Target.Kind)
+			}
+		}
+	}
 	switch r.EmptyMeans {
 	case "":
 		r.EmptyMeans = "all"
@@ -298,6 +305,29 @@ func (r *Rule) fieldPath(i, n int) string {
 		p = fmt.Sprintf("%s#%d", p, i+1)
 	}
 	return p
+}
+
+// Scopes says, for the kinds the rules name, whether they are namespaced:
+// a resource's declared scope, else what the target scope implies (same or
+// all: namespaced; cluster: cluster-scoped). Manifests loading uses it for
+// kinds whose CRD is not in the input.
+func Scopes(rs []*Rule) map[schema.GroupKind]bool {
+	out := map[schema.GroupKind]bool{}
+	for _, r := range rs {
+		if r.Target.Scope != "" {
+			for _, g := range r.TargetGroups() {
+				out[schema.GroupKind{Group: g, Kind: r.Target.Kind}] = r.Target.Scope != "cluster"
+			}
+		}
+	}
+	for _, r := range rs {
+		if r.Resource.Scope != "" {
+			for _, g := range r.AllGroups() {
+				out[schema.GroupKind{Group: g, Kind: r.Resource.Kind}] = r.Resource.Scope == "Namespaced"
+			}
+		}
+	}
+	return out
 }
 
 // Prepare readies an inventory for rule extraction. Kinds a rule names under
@@ -455,14 +485,16 @@ func (r *Rule) Extract(inv *inventory.Inventory) []model.Reference {
 // scope decides where targets are searched.
 func (r *Rule) scope(ref *model.Reference, o *model.Object, target schema.GroupKind) {
 	scope := r.Target.Scope
-	if scope == "" {
-		namespaced, known := model.Namespaced(target)
-		switch {
-		case known && !namespaced:
-			scope = "cluster"
-		case o.Namespace != "":
+	namespaced, known := model.Namespaced(target)
+	switch {
+	case known && !namespaced:
+		scope = "cluster" // cluster-scoped targets live in namespace ""
+	case scope == "same" && o.Namespace == "":
+		scope = "all" // a cluster-scoped owner has no namespace to share
+	case scope == "":
+		if o.Namespace != "" {
 			scope = "same"
-		default:
+		} else {
 			scope = "all"
 		}
 	}
@@ -478,7 +510,14 @@ func (r *Rule) scope(ref *model.Reference, o *model.Object, target schema.GroupK
 
 func (r *Rule) name(ref *model.Reference, v interface{}) bool {
 	s, ok := v.(string)
-	if !ok || s == "" {
+	if !ok {
+		// A path that yields a list or map is a rule mistake (a missing
+		// [*]); say so instead of checking nothing.
+		ref.FixedSeverity = model.Info
+		ref.FixedReason = fmt.Sprintf("not checked: rule %s expects a name at this path but found a %T; fix the rule's path", r.ID, v)
+		return true
+	}
+	if s == "" {
 		return false
 	}
 	if r.nameRe != nil {
@@ -514,7 +553,7 @@ func (r *Rule) selector(ref *model.Reference, v interface{}) bool {
 		if calico.MatchesNothingOnPurpose(s) {
 			return false // "!all()" is how Calico docs disable an IPPool or peering
 		}
-		if strings.Contains(s, "projectcalico.org/") {
+		if calico.UsesKeyPrefix(parsed, "projectcalico.org/") {
 			// Calico adds labels such as projectcalico.org/namespace,
 			// /orchestrator and /serviceaccount to workload endpoints, and
 			// projectcalico.org/name to namespace profiles. They are not
@@ -560,8 +599,11 @@ func (r *Rule) selector(ref *model.Reference, v interface{}) bool {
 		}
 		m = parsed
 	}
+	// all() and global() select everything on purpose; only a blank
+	// Calico selector is "empty".
+	explicitAll := r.Syntax == SyntaxCalico && strings.TrimSpace(fmt.Sprint(v)) != ""
 	if m.Empty() {
-		if r.EmptyMeans == "none" {
+		if r.EmptyMeans == "none" && !explicitAll {
 			ref.FixedSeverity = model.Broken
 			if r.Severity == "risky" {
 				ref.FixedSeverity = model.Risky

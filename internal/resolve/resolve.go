@@ -73,9 +73,10 @@ func Resolve(inv *inventory.Inventory, refs []model.Reference, opts Options) []m
 //	BROKEN (any check)        | always: fix the parent first
 //	INFO (not checked)        | INFO children; verdicts reached without a
 //	                          | lookup (empty term, removed label) stay
-//	RISKY upgrade-label-*     | children with the same upgrade check (a
-//	                          | deprecated nodeSelector label is in every
-//	                          | term); other children stay
+//	RISKY upgrade-label-*     | children with the same check and reason
+//	                          | (a deprecated nodeSelector label repeats in
+//	                          | every required term); a child naming other
+//	                          | labels stays
 //	RISKY other (one match)   | never: a dead term is news
 //	no finding                | never
 func hides(parent, child *model.Finding) bool {
@@ -85,7 +86,7 @@ func hides(parent, child *model.Finding) bool {
 	case model.Info:
 		return child.Severity == model.Info
 	case model.Risky:
-		return isUpgradeCheck(parent.Check) && child.Check == parent.Check
+		return isUpgradeCheck(parent.Check) && child.Check == parent.Check && child.Reason == parent.Reason
 	}
 	return false
 }
@@ -269,6 +270,16 @@ func (r *resolver) selector(ref model.Reference) *model.Finding {
 			if len(unknown) > 0 && ix.Count(ref.Selector, unknown) > 0 {
 				return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
 					Reason: "not checked: matching pods exist in namespaces whose labels are unknown (no Namespace manifest); pass --snapshot or run against a cluster (" + reason + ")"}
+			}
+		}
+		if target == model.PodGK {
+			// Pods that are not running now (a CronJob's) are only known
+			// from their workloads' templates.
+			for _, k := range model.WorkloadKinds {
+				if why, bad := r.inv.Unlisted[k]; bad {
+					return &model.Finding{Ref: ref, Check: ref.Check, Severity: model.Info,
+						Reason: fmt.Sprintf("not checked: %s objects, whose pod templates may match, could not be read (%s; %s)", k.Kind, why, reason)}
+				}
 			}
 		}
 		if ns, partial := r.inv.Partial[target]; partial && !r.covered(target, filter) {

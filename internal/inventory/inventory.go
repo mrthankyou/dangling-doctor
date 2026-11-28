@@ -192,20 +192,39 @@ func (inv *Inventory) Controller(o *model.Object) *model.Object {
 		name, _ := ref["name"].(string)
 		gv, _ := schema.ParseGroupVersion(apiVersion)
 		gk := schema.GroupKind{Group: gv.Group, Kind: kind}
-		if g, legacy := model.LegacyGroups[gk]; legacy {
-			gk.Group = g
+		if gk == model.NodeGK {
+			continue // mirror (static) pods: the node runs them, it does not group them
 		}
-		// A namespaced object's owner is in its namespace or cluster-scoped.
-		if owner := inv.Get(gk, o.Namespace, name); owner != nil {
-			return owner
-		}
-		if o.Namespace != "" {
-			if owner := inv.Get(gk, "", name); owner != nil {
+		// The owner may be stored under a retired group (extensions) or
+		// the current one, whichever the reference names.
+		for _, k := range legacyAliases(gk) {
+			// A namespaced object's owner is in its namespace or cluster-scoped.
+			if owner := inv.Get(k, o.Namespace, name); owner != nil {
 				return owner
+			}
+			if o.Namespace != "" {
+				if owner := inv.Get(k, "", name); owner != nil {
+					return owner
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// legacyAliases returns k and the other groups the same kind is served
+// under (extensions/Deployment and apps/Deployment).
+func legacyAliases(k schema.GroupKind) []schema.GroupKind {
+	out := []schema.GroupKind{k}
+	if g, legacy := model.LegacyGroups[k]; legacy {
+		return append(out, schema.GroupKind{Group: g, Kind: k.Kind})
+	}
+	for old, g := range model.LegacyGroups {
+		if old.Kind == k.Kind && g == k.Group {
+			out = append(out, old)
+		}
+	}
+	return out
 }
 
 // WorkloadController returns o's controller if that controller has a pod
@@ -254,7 +273,46 @@ func Finished(o *model.Object) bool {
 	return phase == "Succeeded" || phase == "Failed"
 }
 
-func jobFinished(o *model.Object) bool {
+// Idle reports whether a workload runs no pods and never will on its own:
+// a finished Job, or a ReplicaSet scaled to zero by a controller (an old
+// revision), even when that controller (an Argo Rollout, say) was not listed.
+func Idle(o *model.Object) bool {
+	if JobFinished(o) {
+		return true
+	}
+	k := o.GK()
+	if g, legacy := model.LegacyGroups[k]; legacy {
+		k.Group = g
+	}
+	if k != model.ReplicaSetGK || !hasController(o) {
+		return false
+	}
+	v, found, _ := unstructured.NestedFieldNoCopy(o.Raw, "spec", "replicas")
+	switch n := v.(type) {
+	case int64:
+		return found && n == 0
+	case float64:
+		return found && n == 0
+	case int:
+		return found && n == 0
+	}
+	return false
+}
+
+func hasController(o *model.Object) bool {
+	refs, _, _ := unstructured.NestedSlice(o.Raw, "metadata", "ownerReferences")
+	for _, r := range refs {
+		if ref, ok := r.(map[string]interface{}); ok {
+			if c, _ := ref["controller"].(bool); c {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// JobFinished reports whether o is a Job that has completed or failed.
+func JobFinished(o *model.Object) bool {
 	if o.GK() != (schema.GroupKind{Group: "batch", Kind: "Job"}) {
 		return false
 	}
@@ -297,7 +355,7 @@ func (inv *Inventory) Pods() *Index {
 			// of a Deployment, a CronJob's Job) is covered by the
 			// controller's own template; old revisions run no pods. A
 			// finished Job's template runs no pods either.
-			if inv.WorkloadController(o) != nil || jobFinished(o) {
+			if inv.WorkloadController(o) != nil || Idle(o) {
 				continue
 			}
 			tmpl, found, _ := unstructured.NestedMap(o.Raw, path...)

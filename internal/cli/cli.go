@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/mrthankyou/kubectl-dangling/internal/extract"
 	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
@@ -338,16 +337,7 @@ func (o *options) check(ctx context.Context) error {
 				return fmt.Errorf("%s: %w", o.snapshot, err)
 			}
 		}
-		scopes := map[schema.GroupKind]bool{}
-		for _, r := range rs {
-			if r.Resource.Scope == "" {
-				continue
-			}
-			for _, g := range r.AllGroups() {
-				scopes[schema.GroupKind{Group: g, Kind: r.Resource.Kind}] = r.Resource.Scope == "Namespaced"
-			}
-		}
-		if err := source.LoadFiles(inv, o.files, source.FileOptions{DefaultNamespace: o.namespace, Stdin: o.stdin, Scopes: scopes}); err != nil {
+		if err := source.LoadFiles(inv, o.files, source.FileOptions{DefaultNamespace: o.namespace, Stdin: o.stdin, Scopes: rules.Scopes(rs)}); err != nil {
 			return err
 		}
 	} else if err := o.loadLive(ctx, inv, rs); err != nil {

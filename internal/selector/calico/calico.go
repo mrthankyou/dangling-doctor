@@ -500,6 +500,31 @@ func (p *parser) parseSet() (map[string]bool, error) {
 	}
 }
 
+// UsesKeyPrefix reports whether a parsed Calico selector names a label key
+// starting with prefix anywhere (values do not count).
+func UsesKeyPrefix(m model.Matcher, prefix string) bool {
+	s, ok := m.(*sel)
+	return ok && keyPrefix(s.root, prefix)
+}
+
+func keyPrefix(n node, prefix string) bool {
+	switch n := n.(type) {
+	case hasNode:
+		return strings.HasPrefix(n.key, prefix)
+	case cmpNode:
+		return strings.HasPrefix(n.key, prefix)
+	case inNode:
+		return strings.HasPrefix(n.key, prefix)
+	case notNode:
+		return keyPrefix(n.x, prefix)
+	case andNode:
+		return keyPrefix(n.l, prefix) || keyPrefix(n.r, prefix)
+	case orNode:
+		return keyPrefix(n.l, prefix) || keyPrefix(n.r, prefix)
+	}
+	return false
+}
+
 // MatchesNothingOnPurpose reports whether expr is a deliberate "match
 // nothing" selector: "!all()" (or "!global()"), with any spacing or
 // parentheses. Calico's docs use it to disable an IPPool or a peering.
