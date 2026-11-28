@@ -4,6 +4,9 @@
 
 .PHONY: vm-up vm-down test integration golden build lint charts local-test local-build
 
+# Keep in step with the lint job in .github/workflows/ci.yaml.
+GOLANGCI_LINT_VERSION := v2.15.0
+
 vm-up:        ## create the builder pod in minikube
 	hack/dev-vm.sh up
 
@@ -20,7 +23,7 @@ golden:       ## rewrite test/golden/*/expected.* after an intended output chang
 	hack/dev-vm.sh run 'go test ./internal/cli -run TestGolden -update' && hack/dev-vm.sh pull test/golden
 
 lint:         ## golangci-lint, including the integration test
-	hack/dev-vm.sh run 'go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest run --build-tags integration ./...'
+	hack/dev-vm.sh run 'go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --build-tags integration ./...'
 
 charts:       ## render ~45 public Helm charts in the VM and check each; fails on unexpected BROKEN findings
 	hack/dev-vm.sh run 'CGO_ENABLED=0 go build -o /cache/bin/kubectl-dangling ./cmd/kubectl-dangling && bash hack/chart-corpus.sh'
