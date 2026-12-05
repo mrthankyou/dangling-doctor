@@ -19,8 +19,11 @@ jobs:
         with: { version: "~> v2", args: release --clean }
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Opens a PR against krew-index with the new version.
+      # Opens a PR against krew-index with the new version. It fails until the
+      # plugin is in krew-index (the first PR there is opened by hand), so it
+      # must not stop the manifest update below.
       - uses: rajatjindal/krew-release-bot@v0.0.47
+        continue-on-error: true
       # Commits plugins/dangling-doctor.yaml with this release's checksums to
       # main. That file is the custom krew index and what Artifact Hub reads.
       - name: Update plugins/dangling-doctor.yaml
