@@ -1,11 +1,52 @@
-# Krew plugin manifest for a released version, for local testing with
-#   kubectl krew install --manifest=plugins/krew/dangling-doctor.yaml --archive=<archive>
-# Releases regenerate this from .krew.yaml; the sha256 values below are
-# placeholders until the first release.
+# Placeholder sha256 values until the first release regenerates this file
+# (hack/krew-manifest.sh, run by the release workflow). Do not edit by hand.
 apiVersion: krew.googlecontainertools.github.com/v1alpha2
 kind: Plugin
 metadata:
   name: dangling-doctor
+  annotations:
+    artifacthub.io/displayName: dangling-doctor
+    artifacthub.io/license: MIT
+    artifacthub.io/provider: mrthankyou
+    artifacthub.io/keywords: |
+      - selectors
+      - upgrade
+      - lint
+      - networkpolicy
+      - calico
+      - cilium
+      - ci
+    artifacthub.io/links: |
+      - name: source
+        url: https://github.com/mrthankyou/dangling-doctor
+      - name: support
+        url: https://github.com/mrthankyou/dangling-doctor/issues
+    artifacthub.io/readme: |
+      Finds Kubernetes label selectors and name references that point to
+      nothing, or that will point to nothing after your next upgrade: a
+      Service selector with a typo, a Pod mounting a missing Secret, a Calico
+      BGPPeer selecting nodes by a label the next Kubernetes version removes
+      (the cause of Reddit's 2023 Pi Day outage).
+
+      Works against a live cluster (read-only) or on manifests in CI, and
+      reports as a table, JSON or SARIF.
+
+      ## Install
+
+      ```sh
+      kubectl krew index add dangling-doctor https://github.com/mrthankyou/dangling-doctor.git
+      kubectl krew install dangling-doctor/dangling-doctor
+      ```
+
+      ## Use
+
+      ```sh
+      kubectl dangling-doctor                         # check the current cluster
+      kubectl dangling-doctor --target-version 1.24   # what breaks on upgrade?
+      helm template ./chart | kubectl dangling-doctor -f -
+      ```
+
+      Full documentation: https://github.com/mrthankyou/dangling-doctor
 spec:
   version: v0.1.0
   homepage: https://github.com/mrthankyou/dangling-doctor

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>dangling-doctor</title>
+  <g fill="#1d2433" stroke="#1d2433" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Cliff: flat top, rough face falling away to the left. -->
+    <path stroke="none" d="M0 120 H318 L326 132 L314 150 L320 176 L300 212 L306 250 L284 300 L292 350 L270 410 L278 512 H0 Z"/>
+    <!-- Climber hanging by one hand from the lip. -->
+    <circle stroke="none" cx="360" cy="196" r="21"/>
+    <circle stroke="none" cx="322" cy="126" r="10"/>
+    <path fill="none" stroke-width="15" d="M324 134 L334 182 L346 222"/>
+    <path fill="none" stroke-width="34" d="M352 236 L356 318"/>
+    <path fill="none" stroke-width="14" d="M368 236 L386 280 L384 322"/>
+    <path fill="none" stroke-width="19" d="M348 330 L338 384 L344 436"/>
+    <path fill="none" stroke-width="19" d="M364 330 L378 380 L392 422"/>
+    <!-- Pebbles knocked loose. -->
+    <circle stroke="none" cx="410" cy="452" r="6"/>
+    <circle stroke="none" cx="396" cy="488" r="4"/>
+  </g>
+</svg>

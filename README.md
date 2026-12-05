@@ -1,4 +1,8 @@
+<img src="docs/logo.svg" alt="" width="120" align="right">
+
 # dangling-doctor
+
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/dangling-doctor)](https://artifacthub.io/packages/search?repo=dangling-doctor)
 
 Find Kubernetes label selectors and name references that point to nothing, or that will point to nothing after your next upgrade.
 
@@ -68,7 +72,14 @@ kubectl dangling-doctor snapshot > snap.json
 kubectl dangling-doctor -f deploy/ --snapshot snap.json --target-version 1.31
 ```
 
-Install: download a release archive and put `kubectl-dangling_doctor` on your `PATH`, or `kubectl krew install dangling-doctor` once the plugin is in krew-index. kubectl finds it as `kubectl dangling-doctor`; it also runs on its own as `kubectl-dangling_doctor`.
+Install with [krew](https://krew.sigs.k8s.io) from this repository's own index:
+
+```sh
+kubectl krew index add dangling-doctor https://github.com/mrthankyou/dangling-doctor.git
+kubectl krew install dangling-doctor/dangling-doctor
+```
+
+Or download a release archive and put `kubectl-dangling_doctor` on your `PATH`. Once the plugin is in krew-index, `kubectl krew install dangling-doctor` works too. kubectl finds it as `kubectl dangling-doctor`; it also runs on its own as `kubectl-dangling_doctor`.
 
 ### Flags
 

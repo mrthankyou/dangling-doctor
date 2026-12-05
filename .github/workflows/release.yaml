@@ -21,3 +21,18 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Opens a PR against krew-index with the new version.
       - uses: rajatjindal/krew-release-bot@v0.0.47
+      # Commits plugins/dangling-doctor.yaml with this release's checksums to
+      # main. That file is the custom krew index and what Artifact Hub reads.
+      - name: Update plugins/dangling-doctor.yaml
+        run: |
+          hack/krew-manifest.sh "$GITHUB_REF_NAME" dist/checksums.txt > "$RUNNER_TEMP/manifest.yaml"
+          git fetch origin main
+          git checkout -B main origin/main
+          cp "$RUNNER_TEMP/manifest.yaml" plugins/dangling-doctor.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins/dangling-doctor.yaml
+          if ! git diff --cached --quiet; then
+            git commit -m "Update krew manifest for $GITHUB_REF_NAME"
+            git push origin main
+          fi
