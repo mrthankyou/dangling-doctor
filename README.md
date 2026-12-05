@@ -1,4 +1,6 @@
-<img src="docs/logo.svg" alt="" width="120" align="right">
+<p align="center">
+  <img src="docs/logo.svg" alt="dangling-doctor logo" width="200">
+</p>
 
 # dangling-doctor
 
