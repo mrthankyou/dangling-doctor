@@ -57,6 +57,42 @@ dangling-doctor checks exactly that. It finds every selector and name reference,
 
 **What it does not flag:** empty selectors (`{}` means "everything"), references marked `optional: true`, `storageClassName: ""`, Services without a selector, objects every cluster has (`default` ServiceAccount, `kube-root-ca.crt`, `system-*-critical` PriorityClasses), and finished Pods. Pods owned by a controller are checked through the controller's template, so a missing Secret in a 500-replica Deployment is one finding, not 500.
 
+## Install
+
+### With krew (recommended)
+
+[krew](https://krew.sigs.k8s.io) is the kubectl plugin manager. If you don't have it yet, follow the [krew install guide](https://krew.sigs.k8s.io/docs/user-guide/setup/install/).
+
+```sh
+kubectl krew install dangling-doctor
+kubectl dangling-doctor version
+```
+
+Upgrade with `kubectl krew upgrade dangling-doctor` and remove with `kubectl krew uninstall dangling-doctor`.
+
+> **Until the plugin is accepted into [krew-index](https://github.com/kubernetes-sigs/krew-index/pull/6802)**, install it from this repository's own index instead:
+>
+> ```sh
+> kubectl krew index add dangling-doctor https://github.com/mrthankyou/dangling-doctor.git
+> kubectl krew install dangling-doctor/dangling-doctor
+> ```
+>
+> `kubectl krew upgrade` picks up new releases from this index too.
+
+### From a release archive
+
+Download the archive for your platform from [Releases](https://github.com/mrthankyou/dangling-doctor/releases), extract it, and put `kubectl-dangling_doctor` on your `PATH`. kubectl finds it as `kubectl dangling-doctor`; it also runs on its own as `kubectl-dangling_doctor`.
+
+### With Go
+
+```sh
+go install github.com/mrthankyou/dangling-doctor/cmd/kubectl-dangling_doctor@latest
+```
+
+### Permissions
+
+Live mode only reads. The archive includes a minimal ClusterRole, `deploy/clusterrole.yaml`, with the get/list access it needs.
+
 ## Quick start
 
 ```sh
@@ -76,15 +112,6 @@ helm template ./chart -n shop | kubectl dangling-doctor -f - -n shop
 kubectl dangling-doctor snapshot > snap.json
 kubectl dangling-doctor -f deploy/ --snapshot snap.json --target-version 1.31
 ```
-
-Install with [krew](https://krew.sigs.k8s.io) from this repository's own index:
-
-```sh
-kubectl krew index add dangling-doctor https://github.com/mrthankyou/dangling-doctor.git
-kubectl krew install dangling-doctor/dangling-doctor
-```
-
-Or download a release archive and put `kubectl-dangling_doctor` on your `PATH`. Once the plugin is in krew-index, `kubectl krew install dangling-doctor` works too. kubectl finds it as `kubectl dangling-doctor`; it also runs on its own as `kubectl-dangling_doctor`.
 
 ### Flags
 
