@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>dangling-doctor</title>
+  <style>
+    .ink { fill: #c9d1d9; stroke: #c9d1d9; }
+    .coat { fill: #ffffff; stroke: #c9d1d9; }
+    .sleeve { fill: none; stroke: #ffffff; }
+    .line { fill: none; stroke: #30363d; }
+    .steth { fill: none; stroke: #2dd4bf; }
+    .chest { fill: #2dd4bf; }
+    .mirror { fill: #8b949e; stroke: #c9d1d9; }
+    .rock { fill: #6e7681; }
+  </style>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Cliff: flat top, rough face falling away to the left. -->
+    <path class="rock" d="M0 120 H318 L326 132 L314 150 L320 176 L300 212 L306 250 L284 300 L292 350 L270 410 L278 512 H0 Z"/>
+
+    <!-- Legs (under the coat). -->
+    <path class="ink" fill="none" stroke-width="19" d="M346 340 L338 390 L344 440"/>
+    <path class="ink" fill="none" stroke-width="19" d="M366 340 L380 388 L394 428"/>
+
+    <!-- Raised arm: white sleeve with an outline, hand gripping the lip. -->
+    <path class="ink" fill="none" stroke-width="22" d="M326 140 L336 184 L346 226"/>
+    <path class="sleeve" stroke-width="12" d="M327 148 L336 184 L346 226"/>
+    <circle class="ink" stroke="none" cx="322" cy="126" r="11"/>
+
+    <!-- White coat, flaring as it hangs. -->
+    <path class="coat" stroke-width="6" d="M338 226 Q356 218 374 226 L380 300 L392 372 Q360 380 326 372 L334 300 Z"/>
+    <path class="line" stroke-width="4" d="M345 228 L356 262 L367 228"/>
+    <path class="line" stroke-width="3" d="M356 262 L356 374"/>
+
+    <!-- Dangling arm. -->
+    <path class="ink" fill="none" stroke-width="22" d="M372 236 L390 282 L388 318"/>
+    <path class="sleeve" stroke-width="12" d="M372 236 L390 282 L388 310"/>
+    <circle class="ink" stroke="none" cx="388" cy="326" r="9"/>
+
+    <!-- Stethoscope around the neck. -->
+    <path class="steth" stroke-width="5" d="M343 230 Q344 268 356 270 Q368 268 369 230"/>
+    <path class="steth" stroke-width="5" d="M356 270 Q352 290 360 304"/>
+    <circle class="chest" cx="361" cy="309" r="7"/>
+
+    <!-- Head with a head mirror. -->
+    <circle class="ink" stroke="none" cx="358" cy="196" r="22"/>
+    <circle class="mirror" stroke-width="3" cx="366" cy="180" r="9"/>
+    <circle class="ink" stroke="none" cx="366" cy="180" r="2.5"/>
+
+    <!-- Pebbles knocked loose. -->
+    <circle class="rock" cx="416" cy="456" r="6"/>
+    <circle class="rock" cx="402" cy="490" r="4"/>
+  </g>
+</svg>

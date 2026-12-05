@@ -1,18 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>dangling-doctor</title>
-  <g fill="#1d2433" stroke="#1d2433" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .ink { fill: #1d2433; stroke: #1d2433; }
+    .coat { fill: #ffffff; stroke: #1d2433; }
+    .sleeve { fill: none; stroke: #ffffff; }
+    .line { fill: none; stroke: #1d2433; }
+    .steth { fill: none; stroke: #0f9b8e; }
+    .chest { fill: #0f9b8e; }
+    .mirror { fill: #c9d3de; stroke: #1d2433; }
+    .rock { fill: #1d2433; }
+  </style>
+  <g stroke-linecap="round" stroke-linejoin="round">
     <!-- Cliff: flat top, rough face falling away to the left. -->
-    <path stroke="none" d="M0 120 H318 L326 132 L314 150 L320 176 L300 212 L306 250 L284 300 L292 350 L270 410 L278 512 H0 Z"/>
-    <!-- Climber hanging by one hand from the lip. -->
-    <circle stroke="none" cx="360" cy="196" r="21"/>
-    <circle stroke="none" cx="322" cy="126" r="10"/>
-    <path fill="none" stroke-width="15" d="M324 134 L334 182 L346 222"/>
-    <path fill="none" stroke-width="34" d="M352 236 L356 318"/>
-    <path fill="none" stroke-width="14" d="M368 236 L386 280 L384 322"/>
-    <path fill="none" stroke-width="19" d="M348 330 L338 384 L344 436"/>
-    <path fill="none" stroke-width="19" d="M364 330 L378 380 L392 422"/>
+    <path class="rock" d="M0 120 H318 L326 132 L314 150 L320 176 L300 212 L306 250 L284 300 L292 350 L270 410 L278 512 H0 Z"/>
+
+    <!-- Legs (under the coat). -->
+    <path class="ink" fill="none" stroke-width="19" d="M346 340 L338 390 L344 440"/>
+    <path class="ink" fill="none" stroke-width="19" d="M366 340 L380 388 L394 428"/>
+
+    <!-- Raised arm: white sleeve with an outline, hand gripping the lip. -->
+    <path class="ink" fill="none" stroke-width="22" d="M326 140 L336 184 L346 226"/>
+    <path class="sleeve" stroke-width="12" d="M327 148 L336 184 L346 226"/>
+    <circle class="ink" stroke="none" cx="322" cy="126" r="11"/>
+
+    <!-- White coat, flaring as it hangs. -->
+    <path class="coat" stroke-width="6" d="M338 226 Q356 218 374 226 L380 300 L392 372 Q360 380 326 372 L334 300 Z"/>
+    <path class="line" stroke-width="4" d="M345 228 L356 262 L367 228"/>
+    <path class="line" stroke-width="3" d="M356 262 L356 374"/>
+
+    <!-- Dangling arm. -->
+    <path class="ink" fill="none" stroke-width="22" d="M372 236 L390 282 L388 318"/>
+    <path class="sleeve" stroke-width="12" d="M372 236 L390 282 L388 310"/>
+    <circle class="ink" stroke="none" cx="388" cy="326" r="9"/>
+
+    <!-- Stethoscope around the neck. -->
+    <path class="steth" stroke-width="5" d="M343 230 Q344 268 356 270 Q368 268 369 230"/>
+    <path class="steth" stroke-width="5" d="M356 270 Q352 290 360 304"/>
+    <circle class="chest" cx="361" cy="309" r="7"/>
+
+    <!-- Head with a head mirror. -->
+    <circle class="ink" stroke="none" cx="358" cy="196" r="22"/>
+    <circle class="mirror" stroke-width="3" cx="366" cy="180" r="9"/>
+    <circle class="ink" stroke="none" cx="366" cy="180" r="2.5"/>
+
     <!-- Pebbles knocked loose. -->
-    <circle stroke="none" cx="410" cy="452" r="6"/>
-    <circle stroke="none" cx="396" cy="488" r="4"/>
+    <circle class="rock" cx="416" cy="456" r="6"/>
+    <circle class="rock" cx="402" cy="490" r="4"/>
   </g>
 </svg>

@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/logo.svg" alt="dangling-doctor logo" width="200">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="dangling-doctor logo" width="200">
+  </picture>
 </p>
 
 # dangling-doctor
