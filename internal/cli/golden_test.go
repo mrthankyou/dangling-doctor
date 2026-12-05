@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/source"
+	"github.com/mrthankyou/dangling-doctor/internal/source"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in test/golden")

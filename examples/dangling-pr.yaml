@@ -1,7 +1,7 @@
 # Example: check rendered manifests on every pull request and show the
 # findings in GitHub code scanning. Copy to .github/workflows/ in your repo.
 #
-# Optional: store a cluster snapshot (kubectl dangling snapshot > snap.json)
+# Optional: store a cluster snapshot (kubectl dangling-doctor snapshot > snap.json)
 # in the repo or an artifact so cluster-provided objects (Nodes,
 # StorageClasses, ...) are checked too, and --target-version catches labels
 # your next upgrade removes.
@@ -21,12 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install kubectl-dangling
+      - name: Install dangling-doctor
         env:
           VERSION: v0.1.0
         run: |
-          curl -sSfL "https://github.com/mrthankyou/kubectl-dangling/releases/download/${VERSION}/kubectl-dangling_linux_amd64.tar.gz" | tar -xz kubectl-dangling
-          sudo mv kubectl-dangling /usr/local/bin/
+          curl -sSfL "https://github.com/mrthankyou/dangling-doctor/releases/download/${VERSION}/dangling-doctor_linux_amd64.tar.gz" | tar -xz kubectl-dangling_doctor
+          sudo mv kubectl-dangling_doctor /usr/local/bin/
 
       - uses: azure/setup-helm@v4
 
@@ -38,7 +38,7 @@ jobs:
           # not expected in the manifests.
           set +e
           # -n: helm template does not write metadata.namespace.
-          kubectl-dangling -f deploy/ -f rendered.yaml -n my-namespace \
+          kubectl-dangling_doctor -f deploy/ -f rendered.yaml -n my-namespace \
             --assume-external Secret \
             --target-version 1.33 \
             -o sarif > dangling.sarif
@@ -52,10 +52,10 @@ jobs:
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: dangling.sarif
-          category: kubectl-dangling
+          category: dangling-doctor
 
       - name: Fail on broken references
         if: steps.check.outputs.code == '1'
         run: |
-          echo "kubectl-dangling found BROKEN references; see the code scanning alerts."
+          echo "dangling-doctor found BROKEN references; see the code scanning alerts."
           exit 1

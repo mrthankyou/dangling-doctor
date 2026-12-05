@@ -1,4 +1,4 @@
-# kubectl-dangling — Design (v1, draft for approval)
+# dangling-doctor — Design (v1, draft for approval)
 
 Status: **Implemented (v1).** Approved 2026-11-24. Section 13 lists where the implementation differs from the draft.
 
@@ -15,7 +15,7 @@ Source(s) ──► Inventory ──► Extractors ──► []Reference ──�
 ## 2. Packages
 
 ```
-cmd/kubectl-dangling/         main.go – cobra root: `kubectl-dangling [check]`, `snapshot`, `rules lint`, `version`
+cmd/kubectl-dangling_doctor/         main.go – cobra root: `kubectl-dangling_doctor [check]`, `snapshot`, `rules lint`, `version`
 internal/source/              Load objects into an Inventory
   live.go                     discovery + dynamic/metadata clients, paginated LIST once per kind
   files.go                    files, dirs (recursive *.yaml|*.yml|*.json), stdin ("-"), multi-doc, List kinds
@@ -34,7 +34,7 @@ internal/report/              table (text/tabwriter), json, sarif (hand-written 
 rules/                        calico.yaml, cilium.yaml, README.md (how to write rules)
 data/k8s-label-changes.yaml   rename/removal data per version (embedded, overridable with --label-changes)
 deploy/clusterrole.yaml       minimal read-only RBAC
-plugins/krew/dangling.yaml    Krew manifest
+plugins/krew/dangling-doctor.yaml    Krew manifest
 test/golden/                  offline-mode inputs + expected outputs
 test/integration/             build tag `integration`; drives kind OR minikube (see §10)
 ```
@@ -179,10 +179,10 @@ Two details:
 ## 8. Modes and what "missing" means in each
 
 - **Live (default):** `--kubeconfig`, `--context`, `-n`. All namespaces are checked by default. `-n` limits which objects are *reported on*; targets are still loaded cluster-wide, because affinity and NetworkPolicy selectors cross namespaces. Uses get/list only. `deploy/clusterrole.yaml` gives get/list on the needed resources.
-- **Offline:** `-f <file|dir|->` (repeatable, `-` = stdin, e.g. `helm template . | kubectl-dangling -f -`) plus an optional `--snapshot snap.json`.
+- **Offline:** `-f <file|dir|->` (repeatable, `-` = stdin, e.g. `helm template . | kubectl-dangling_doctor -f -`) plus an optional `--snapshot snap.json`.
   - Objects without `metadata.namespace` (usual in `helm template` output) get the `-n` value, or `default`.
   - Whether a kind is namespaced comes from a built-in table, CRD manifests in the input, the rule's `scope`, or the snapshot.
-- **Snapshot:** `kubectl-dangling snapshot > snap.json` writes the live inventory plus the server version, and records which kinds were listed, which could not be read, and which were looked for at all. A rule kind the snapshot never looked for (it was taken without that rule) is treated as unlisted, so references to it are INFO with a warning, not BROKEN. Secrets and ConfigMaps are metadata only, but other objects are stored in full (pod specs can carry literal env values), so a snapshot should be handled like `kubectl get -o yaml` output.
+- **Snapshot:** `kubectl dangling-doctor snapshot > snap.json` writes the live inventory plus the server version, and records which kinds were listed, which could not be read, and which were looked for at all. A rule kind the snapshot never looked for (it was taken without that rule) is treated as unlisted, so references to it are INFO with a warning, not BROKEN. Secrets and ConfigMaps are metadata only, but other objects are stored in full (pod specs can carry literal env values), so a snapshot should be handled like `kubectl get -o yaml` output.
 
 **Which misses are BROKEN.** Live mode and snapshots describe the whole cluster, so anything not found is BROKEN. Manifests alone describe only part of it, so:
 
@@ -239,7 +239,7 @@ Everything else is stdlib (tabwriter, SARIF, the Calico parser). `k8s.io/cli-run
 4. **Node pools scaled to zero** (cluster autoscaler) make a valid `nodeSelector` match no node in live mode. That is reported as BROKEN; the suppressions in §9 are the answer for v1.
 5. **SARIF locations** point to the line where the YAML document starts. Field-level line numbers are a v1.1 stretch goal.
 6. **Out of scope for v1** (noted for later): tolerations of removed taints (e.g. the `node-role.kubernetes.io/master` taint), key existence inside Secrets/ConfigMaps, RoleBinding subjects, Calico/Cilium *policy* selectors beyond the listed ones, and Gateway API.
-7. **Module path / repo:** `github.com/<owner>/kubectl-dangling`. I need the owner.
+7. **Module path / repo:** `github.com/<owner>/dangling-doctor`. I need the owner.
 8. The project dir is not a git repo yet. After approval I'll `git init` and commit in the build order from the spec.
 
 ## 13. Implementation notes (changes from the approved draft)
@@ -276,7 +276,7 @@ Everything else is stdlib (tabwriter, SARIF, the Calico parser). `k8s.io/cli-run
 - **Fixes from the sixth review (2026-11-27).** An INFO parent hides only children that come back INFO too, so a removed label in a preferred term is still reported in manifests mode. A RISKY parent drops a child with the same check only for upgrade checks; with `--risky`, a dead term under a parent that matches one node is still reported. A missing StorageClass is INFO when PersistentVolumes could not be read. Template labels with a non-string value no longer drop the whole label set. Only a controller with its own pod template (a Deployment, a CronJob) stands in for an owned object's template; an operator's custom resource does not. Owners are also looked up cluster-scoped, and `extensions` owner references resolve to `apps`. ReplicationControllers are workloads (the read-only role gains `replicationcontrollers`). `extensions/v1beta1` and `networking.k8s.io/v1beta1` Ingresses are read in their old shape. Calico's one-word `notin`, `startswith` and `endswith` are accepted. Manifests: `...` ends a document, `%YAML` directives are skipped, a top-level JSON or YAML array of objects is expanded, and a kind's scope can come from snapshot objects. `rules lint` checks ids against the built-in rules (pass `--no-builtin-rules` to lint the built-in files) and rejects rule ids that equal a built-in check id and `target.scope: same` on cluster-scoped resources. Loading a snapshot warns about each kind it could not read. SARIF URIs for Windows absolute paths get the `file:///C:/` form.
 - **Required anti-affinity and topology-spread selectors that match nothing stay BROKEN** (owner's decision, 2026-11-26). They block no scheduling, but they are almost always typos that silently remove the intended spreading, so they should fail CI.
 - **License: MIT** (chosen by the owner, 2026-11-26). `LICENSE` is included in every release archive, as krew-index requires.
-- **Krew sha256 values** in `plugins/krew/dangling.yaml` are placeholders until the first release; `.krew.yaml` and krew-release-bot generate the real ones.
+- **Krew sha256 values** in `plugins/krew/dangling-doctor.yaml` are placeholders until the first release; `.krew.yaml` and krew-release-bot generate the real ones.
 - **Fixes from the code review (2026-11-25).** `null` selector values in CRDs mean "not set". An empty required `nodeSelectorTerm` and a required `podAffinity` term without `labelSelector` match nothing (Kubernetes semantics) and are BROKEN. `Gt`/`Lt` are only accepted in node affinity, and `matchFields` only takes `In`/`NotIn`, as in the API server. A kind listed in one namespace only (cluster-wide LIST forbidden) is recorded as partial, and lookups outside that namespace are INFO. Unlistable Namespaces make namespace-selector lookups INFO. Deprecated labels are reported in manifests-only mode too. Ingress backends pointing at ExternalName Services skip the port check. Soft references and `severity: risky` rules stay RISKY in upgrade findings and with `emptyMeans: none`. SARIF uses `file://` URIs for absolute paths. `golang.org/x/net` was bumped to v0.60.0 for GO-2026-6603, GO-2026-6610 and three related advisories.
 - **Fixes from the second review (2026-11-26).** Snapshots record listed and looked-for kinds (see §8). A kind a rule names under several groups (Calico's `crd.projectcalico.org` and `projectcalico.org`) is unified before resolving, so a manifest under one group finds targets from a snapshot under the other, and a forbidden second group makes references INFO. API groups whose discovery fails are warned about and their kinds are unlisted. `snapshot` takes `-n` for the forbidden-list fallback. A parse error keeps the original check id on the reference, so suppressions written for it still work; it is reported as `selector-parse-error`. Rule findings with several matches get a `#N` suffix (no space), and ignore-file field globs also match without it. `<Kind>/<name>` in the ignore file matches cluster-scoped objects only. SARIF always contains suppressed results, as `inSource` (annotation) or `external` (ignore file), and escapes relative paths. The help example writes Helm output to a file, since results read from stdin have no file location for code scanning.
 - **Fixes from the third review (2026-11-26).** In the ignore file, `#` starts a comment only at the start of a line or after whitespace, so `#N` field paths can be written; a two-part entry for a namespaced built-in kind warns. Groups that rules name together for a kind are merged into one set with one home group, so rules listing a Calico kind under different groups or orders all see every object; rule lists that include a built-in kind's group never move objects. A kind that is already unlisted keeps its reason instead of "not in the snapshot", and snapshots written before `listed` existed keep their partial entries. Manifest objects named only by `generateName` are checked as `<generateName>*`. A live run that can list no kind at all is an error (exit 2) instead of a clean result. Missing `imagePullSecrets` are RISKY. CSI, CephFS, RBD, iSCSI, FlexVolume and Azure File volume secrets and generic ephemeral volume storage classes are checked. Label changes can name `exceptDistributions`; the master-label removal is not simulated on k3s and RKE2.

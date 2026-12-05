@@ -15,8 +15,8 @@ import (
 	fakemetadata "k8s.io/client-go/metadata/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/source"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/source"
 )
 
 // FakeCluster serves YAML objects through fake discovery, dynamic and

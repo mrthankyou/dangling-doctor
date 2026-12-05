@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/resolve"
-	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
-	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/resolve"
+	"github.com/mrthankyou/dangling-doctor/internal/testutil"
+	"github.com/mrthankyou/dangling-doctor/internal/upgrade"
 )
 
 // Regression tests for bugs found in review. Each names the bug it covers.

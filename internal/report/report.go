@@ -11,7 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
 )
 
 // Options controls rendering.
@@ -250,7 +250,7 @@ func SARIF(w io.Writer, fs []model.Finding, o Options) error {
 		Version: "2.1.0",
 		Runs: []sarifRun{{
 			Tool: sarifTool{Driver: sarifDriver{
-				Name: "kubectl-dangling", InformationURI: "https://github.com/mrthankyou/kubectl-dangling",
+				Name: "dangling-doctor", InformationURI: "https://github.com/mrthankyou/dangling-doctor",
 				Version: o.ToolVersion, Rules: rules,
 			}},
 			Results: results,

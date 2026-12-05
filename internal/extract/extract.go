@@ -14,9 +14,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/selector"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/selector"
 )
 
 // Check ids of the built-in checks.

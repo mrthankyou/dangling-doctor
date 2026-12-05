@@ -10,8 +10,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
 )
 
 const (
@@ -104,7 +104,7 @@ func LoadSnapshot(inv *inventory.Inventory, r io.Reader) error {
 		return fmt.Errorf("snapshot is not valid JSON: %w", err)
 	}
 	if s.Kind != snapshotKind || s.APIVersion != snapshotAPIVersion {
-		return fmt.Errorf("not a kubectl-dangling snapshot (apiVersion %q, kind %q)", s.APIVersion, s.Kind)
+		return fmt.Errorf("not a dangling-doctor snapshot (apiVersion %q, kind %q)", s.APIVersion, s.Kind)
 	}
 	for _, raw := range s.Objects {
 		if o := model.NewObject(raw, nil); o != nil {

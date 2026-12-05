@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/resolve"
-	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
-	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
+	"github.com/mrthankyou/dangling-doctor/internal/resolve"
+	"github.com/mrthankyou/dangling-doctor/internal/testutil"
+	"github.com/mrthankyou/dangling-doctor/internal/upgrade"
 )
 
 // Regression tests for the fifth review pass.

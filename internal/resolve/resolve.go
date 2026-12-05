@@ -10,10 +10,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/extract"
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
+	"github.com/mrthankyou/dangling-doctor/internal/extract"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/upgrade"
 )
 
 // Options tunes resolution.

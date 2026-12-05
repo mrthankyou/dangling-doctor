@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
 )
 
 // Annotation is set on the object that holds the reference. Its value is a

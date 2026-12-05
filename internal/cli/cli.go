@@ -12,16 +12,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/extract"
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/report"
-	"github.com/mrthankyou/kubectl-dangling/internal/resolve"
-	"github.com/mrthankyou/kubectl-dangling/internal/rules"
-	"github.com/mrthankyou/kubectl-dangling/internal/source"
-	"github.com/mrthankyou/kubectl-dangling/internal/suppress"
-	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
-	bundled "github.com/mrthankyou/kubectl-dangling/rules"
+	"github.com/mrthankyou/dangling-doctor/internal/extract"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/report"
+	"github.com/mrthankyou/dangling-doctor/internal/resolve"
+	"github.com/mrthankyou/dangling-doctor/internal/rules"
+	"github.com/mrthankyou/dangling-doctor/internal/source"
+	"github.com/mrthankyou/dangling-doctor/internal/suppress"
+	"github.com/mrthankyou/dangling-doctor/internal/upgrade"
+	bundled "github.com/mrthankyou/dangling-doctor/rules"
 )
 
 // Version is set at build time with -ldflags "-X ...cli.Version=...".
@@ -89,9 +89,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, connect func(
 
 func newRoot(o *options) *cobra.Command {
 	root := &cobra.Command{
-		Use:   "kubectl-dangling",
+		Use:   "kubectl-dangling_doctor",
 		Short: "Find Kubernetes label selectors and name references that point to nothing",
-		Long: `kubectl-dangling finds label selectors and name references that resolve to
+		Long: `dangling-doctor finds label selectors and name references that resolve to
 nothing: a Service whose selector has a typo, a Pod that mounts a missing
 Secret, a Calico BGPPeer that selects nodes by a label the next Kubernetes
 version removes.
@@ -101,15 +101,15 @@ With -f it reads manifests from files, directories or stdin ("-").
 
 Exit codes: 0 clean, 1 BROKEN references found, 2 error.`,
 		Example: `  # Check the current cluster
-  kubectl dangling
+  kubectl dangling-doctor
 
   # Will anything break when the cluster moves to 1.24?
-  kubectl dangling --target-version 1.24
+  kubectl dangling-doctor --target-version 1.24
 
   # CI: check rendered manifests against a saved cluster snapshot
-  kubectl dangling snapshot > snap.json
+  kubectl dangling-doctor snapshot > snap.json
   helm template ./chart > rendered.yaml
-  kubectl dangling -f rendered.yaml --snapshot snap.json -o sarif > dangling.sarif`,
+  kubectl dangling-doctor -f rendered.yaml --snapshot snap.json -o sarif > dangling.sarif`,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -214,7 +214,7 @@ output of "kubectl get -o yaml".`,
 		Use:   "version",
 		Short: "Print the version",
 		Args:  cobra.NoArgs,
-		Run:   func(_ *cobra.Command, _ []string) { fmt.Fprintln(o.stdout, "kubectl-dangling", Version) },
+		Run:   func(_ *cobra.Command, _ []string) { fmt.Fprintln(o.stdout, "dangling-doctor", Version) },
 	}
 	root.AddCommand(check, snapshot, rulesCmd, version)
 	return root

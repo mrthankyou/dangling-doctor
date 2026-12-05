@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
 )
 
 // Differential tests: our matchers against apimachinery's own label

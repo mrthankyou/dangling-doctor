@@ -1,4 +1,4 @@
-// Package bundled embeds the rule files shipped with kubectl-dangling.
+// Package bundled embeds the rule files shipped with dangling-doctor.
 package bundled
 
 import "embed"

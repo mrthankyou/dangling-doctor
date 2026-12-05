@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/resolve"
-	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
+	"github.com/mrthankyou/dangling-doctor/internal/resolve"
+	"github.com/mrthankyou/dangling-doctor/internal/testutil"
 )
 
 func TestRegressionReview7Validation(t *testing.T) {

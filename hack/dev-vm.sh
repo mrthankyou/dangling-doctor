@@ -4,7 +4,7 @@
 #   hack/dev-vm.sh up                 create the builder pod
 #   hack/dev-vm.sh run '<command>'    copy the source into the pod and run a shell command there
 #   hack/dev-vm.sh pull <path>...     copy files or directories from the pod back to the host
-#   hack/dev-vm.sh dangling [args]    build kubectl-dangling in the pod and run it there with args;
+#   hack/dev-vm.sh dangling [args]    build dangling-doctor in the pod and run it there with args;
 #                                     stdin is passed through, so `-f -` works
 #   hack/dev-vm.sh down               delete the builder pod, its cache and its RBAC
 set -euo pipefail
@@ -32,12 +32,12 @@ case "${1:-}" in
   dangling)
     shift
     sync_src
-    "${K[@]}" exec builder -- sh -c 'cd /src && go build -o /cache/bin/kubectl-dangling ./cmd/kubectl-dangling'
+    "${K[@]}" exec builder -- sh -c 'cd /src && go build -o /cache/bin/kubectl-dangling_doctor ./cmd/kubectl-dangling_doctor'
     # No shell in between: arguments reach the binary exactly as given.
     if [ -t 0 ]; then
-      exec "${K[@]}" exec builder -- /cache/bin/kubectl-dangling "$@"
+      exec "${K[@]}" exec builder -- /cache/bin/kubectl-dangling_doctor "$@"
     fi
-    exec "${K[@]}" exec -i builder -- /cache/bin/kubectl-dangling "$@"
+    exec "${K[@]}" exec -i builder -- /cache/bin/kubectl-dangling_doctor "$@"
     ;;
   pull)
     shift

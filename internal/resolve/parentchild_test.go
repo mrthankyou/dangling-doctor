@@ -3,10 +3,10 @@ package resolve_test
 import (
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/resolve"
-	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
-	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/resolve"
+	"github.com/mrthankyou/dangling-doctor/internal/testutil"
+	"github.com/mrthankyou/dangling-doctor/internal/upgrade"
 )
 
 // TestParentChildMatrix pins the table in resolve.hides with real

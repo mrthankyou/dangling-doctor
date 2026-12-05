@@ -2,10 +2,10 @@
 apiVersion: krew.googlecontainertools.github.com/v1alpha2
 kind: Plugin
 metadata:
-  name: dangling
+  name: dangling-doctor
 spec:
   version: {{ .TagName }}
-  homepage: https://github.com/mrthankyou/kubectl-dangling
+  homepage: https://github.com/mrthankyou/dangling-doctor
   shortDescription: Find selectors and references that point to nothing
   description: |
     Finds label selectors and name references that resolve to nothing: a
@@ -20,10 +20,10 @@ spec:
 {{- range $os := list "linux" "darwin" }}{{ range $arch := list "amd64" "arm64" }}
     - selector:
         matchLabels: { os: {{ $os }}, arch: {{ $arch }} }
-      {{ addURIAndSha "https://github.com/mrthankyou/kubectl-dangling/releases/download/{{ .TagName }}/kubectl-dangling_{{ $os }}_{{ $arch }}.tar.gz" .TagName }}
-      bin: kubectl-dangling
+      {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_{{ $os }}_{{ $arch }}.tar.gz" .TagName }}
+      bin: kubectl-dangling_doctor
 {{- end }}{{ end }}
     - selector:
         matchLabels: { os: windows, arch: amd64 }
-      {{ addURIAndSha "https://github.com/mrthankyou/kubectl-dangling/releases/download/{{ .TagName }}/kubectl-dangling_windows_amd64.zip" .TagName }}
-      bin: kubectl-dangling.exe
+      {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_windows_amd64.zip" .TagName }}
+      bin: kubectl-dangling_doctor.exe

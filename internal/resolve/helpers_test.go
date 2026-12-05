@@ -6,8 +6,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/selector"
-	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
+	"github.com/mrthankyou/dangling-doctor/internal/selector"
+	"github.com/mrthankyou/dangling-doctor/internal/upgrade"
 )
 
 func TestPlural(t *testing.T) {

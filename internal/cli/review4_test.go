@@ -11,7 +11,7 @@ import (
 	fakedynamic "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
+	"github.com/mrthankyou/dangling-doctor/internal/testutil"
 )
 
 // Regression tests for the fourth review pass.

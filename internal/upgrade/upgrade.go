@@ -9,7 +9,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/mrthankyou/kubectl-dangling/data"
+	"github.com/mrthankyou/dangling-doctor/data"
 )
 
 // Change is one entry of the label-change data file.

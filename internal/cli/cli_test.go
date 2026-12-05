@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/source"
-	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
+	"github.com/mrthankyou/dangling-doctor/internal/source"
+	"github.com/mrthankyou/dangling-doctor/internal/testutil"
 )
 
 type result struct {
@@ -300,7 +300,7 @@ func TestRulesCommands(t *testing.T) {
 			t.Errorf("rules list is missing %s", id)
 		}
 	}
-	if r := cli(t, "", nil, "version"); !strings.Contains(r.stdout, "kubectl-dangling dev") {
+	if r := cli(t, "", nil, "version"); !strings.Contains(r.stdout, "dangling-doctor dev") {
 		t.Errorf("version: %+v", r)
 	}
 	if r := cli(t, "", nil, "--help"); r.code != 0 || !strings.Contains(r.stdout, "Exit codes") {

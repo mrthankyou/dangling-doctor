@@ -1,4 +1,4 @@
-module github.com/mrthankyou/kubectl-dangling
+module github.com/mrthankyou/dangling-doctor
 
 go 1.27.4
 

@@ -18,11 +18,11 @@ import (
 	"k8s.io/client-go/util/jsonpath"
 	"sigs.k8s.io/yaml"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/extract"
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/selector"
-	"github.com/mrthankyou/kubectl-dangling/internal/selector/calico"
+	"github.com/mrthankyou/dangling-doctor/internal/extract"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/selector"
+	"github.com/mrthankyou/dangling-doctor/internal/selector/calico"
 )
 
 const (

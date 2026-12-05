@@ -22,7 +22,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
 )
 
 // Parse converts a Calico selector expression into a matcher.

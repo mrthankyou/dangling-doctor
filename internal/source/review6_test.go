@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
 )
 
 func names(t *testing.T, docs []doc) string {

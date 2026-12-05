@@ -1,6 +1,6 @@
 # CRD rules
 
-Custom resources often reference other objects by label selector or by name, and nothing checks that those references resolve. A rule file tells kubectl-dangling where a custom resource keeps a reference, so it is checked like the built-in ones. No recompiling is needed.
+Custom resources often reference other objects by label selector or by name, and nothing checks that those references resolve. A rule file tells dangling-doctor where a custom resource keeps a reference, so it is checked like the built-in ones. No recompiling is needed.
 
 The files in this directory are built into the binary:
 
@@ -9,7 +9,7 @@ The files in this directory are built into the binary:
 | [calico.yaml](calico.yaml) | BGPPeer `nodeSelector`, `peerSelector`, `localWorkloadSelector`, `node`, `filters`; IPPool `nodeSelector`, `namespaceSelector`; per-node BGPConfiguration names |
 | [cilium.yaml](cilium.yaml) | CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy `endpointSelector` (also inside `specs[]`), CiliumClusterwideNetworkPolicy `nodeSelector`, CiliumNodeConfig `nodeSelector` |
 
-Load your own with `--rules <file-or-directory>` (repeatable). Turn the built-in ones off with `--no-builtin-rules`. Validate files with `kubectl dangling rules lint <file-or-directory>`.
+Load your own with `--rules <file-or-directory>` (repeatable). Turn the built-in ones off with `--no-builtin-rules`. Validate files with `kubectl dangling-doctor rules lint <file-or-directory>`.
 
 ## Format
 
@@ -83,8 +83,8 @@ Calico's objects are served as `crd.projectcalico.org/v1`, or as `projectcalico.
 1. Find the field. `kubectl explain widget.spec --recursive` or the CRD's OpenAPI schema shows where the selector or name lives.
 2. Write the JSONPath. `kubectl get widget x -o jsonpath='{.spec.podSelector}'` should print the value. For lists use `[*]`, e.g. `{.spec.rules[*].selector}`.
 3. Pick the syntax that matches the value's shape (table above).
-4. Lint it: `kubectl dangling rules lint my-rules.yaml`.
-5. Try it offline on a sample: `kubectl dangling -f sample.yaml --rules my-rules.yaml`.
+4. Lint it: `kubectl dangling-doctor rules lint my-rules.yaml`.
+5. Try it offline on a sample: `kubectl dangling-doctor -f sample.yaml --rules my-rules.yaml`.
 6. Add the resource to the ClusterRole you run with (`get`, `list`).
 
 Findings from your rule use the rule `id` as the check id, so they can be suppressed like any other (`dangling.io/ignore: "widget-pod-selector"`).

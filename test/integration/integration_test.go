@@ -1,6 +1,6 @@
 //go:build integration
 
-// Package integration runs the real kubectl-dangling binary against a real
+// Package integration runs the real dangling-doctor binary against a real
 // cluster.
 //
 //	DANGLING_CLUSTER=kind      create a throwaway kind cluster (needs kind and Docker)
@@ -60,8 +60,8 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		fatal(err)
 	}
-	binary = filepath.Join(tmp, "kubectl-dangling")
-	build := exec.Command("go", "build", "-o", binary, "../../cmd/kubectl-dangling")
+	binary = filepath.Join(tmp, "kubectl-dangling_doctor")
+	build := exec.Command("go", "build", "-o", binary, "../../cmd/kubectl-dangling_doctor")
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		fatal(fmt.Errorf("building the binary: %w", err))
@@ -456,7 +456,7 @@ spec:
 		}
 		sa := "dangling-reader"
 		docs := strings.Split(string(role), "\n---\n")
-		roleDoc := strings.Replace(docs[0], "name: kubectl-dangling-reader", "name: dangling-it-reader-"+sfx, 1)
+		roleDoc := strings.Replace(docs[0], "name: dangling-doctor-reader", "name: dangling-it-reader-"+sfx, 1)
 		c.apply(fmt.Sprintf(`
 apiVersion: v1
 kind: ServiceAccount

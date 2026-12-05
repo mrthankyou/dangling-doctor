@@ -5,8 +5,8 @@
     {
       "tool": {
         "driver": {
-          "name": "kubectl-dangling",
-          "informationUri": "https://github.com/mrthankyou/kubectl-dangling",
+          "name": "dangling-doctor",
+          "informationUri": "https://github.com/mrthankyou/dangling-doctor",
           "version": "dev",
           "rules": []
         }

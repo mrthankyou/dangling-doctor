@@ -1,6 +1,6 @@
-# Minimal read-only access for kubectl-dangling: get and list, nothing else.
+# Minimal read-only access for dangling-doctor: get and list, nothing else.
 #
-# Note: Kubernetes RBAC cannot grant "list Secret names only". kubectl-dangling
+# Note: Kubernetes RBAC cannot grant "list Secret names only". dangling-doctor
 # lists Secrets and ConfigMaps through the metadata-only API, so it never
 # receives their data, but the "list secrets" permission below would allow
 # another client to read it. Drop secrets from this role if that is not
@@ -8,7 +8,7 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: kubectl-dangling-reader
+  name: dangling-doctor-reader
 rules:
   - apiGroups: [""]
     resources: [pods, nodes, namespaces, services, serviceaccounts, secrets, configmaps,
@@ -50,12 +50,12 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: kubectl-dangling-reader
+  name: dangling-doctor-reader
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: kubectl-dangling-reader
+  name: dangling-doctor-reader
 subjects:
   - kind: ServiceAccount
-    name: kubectl-dangling
+    name: dangling-doctor
     namespace: kube-system

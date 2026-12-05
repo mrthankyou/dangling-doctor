@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/rules"
-	"github.com/mrthankyou/kubectl-dangling/internal/source"
-	bundled "github.com/mrthankyou/kubectl-dangling/rules"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/rules"
+	"github.com/mrthankyou/dangling-doctor/internal/source"
+	bundled "github.com/mrthankyou/dangling-doctor/rules"
 )
 
 // Manifests loads YAML the way offline mode does: the result is not

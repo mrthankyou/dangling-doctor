@@ -20,8 +20,8 @@ import (
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/yaml"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
 )
 
 // FileOptions controls manifest loading.
@@ -107,7 +107,7 @@ func LoadFiles(inv *inventory.Inventory, paths []string, opts FileOptions) error
 
 	if len(docs) == 0 && len(paths) > 0 {
 		// Usually a render step that failed without stopping the pipe
-		// (helm template ... | kubectl dangling -f -): no input is not a
+		// (helm template ... | kubectl dangling-doctor -f -): no input is not a
 		// clean result. An explicit empty List is input (an empty doc).
 		msg := fmt.Sprintf("no Kubernetes objects found in %s", strings.Join(paths, ", "))
 		if len(inv.Warnings) > 0 {

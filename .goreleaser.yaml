@@ -1,15 +1,15 @@
 version: 2
-project_name: kubectl-dangling
+project_name: dangling-doctor
 
 builds:
-  - main: ./cmd/kubectl-dangling
-    binary: kubectl-dangling
+  - main: ./cmd/kubectl-dangling_doctor
+    binary: kubectl-dangling_doctor
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags:
-      - -s -w -X github.com/mrthankyou/kubectl-dangling/internal/cli.Version={{ .Version }}
+      - -s -w -X github.com/mrthankyou/dangling-doctor/internal/cli.Version={{ .Version }}
 
 archives:
   - formats: [tar.gz]

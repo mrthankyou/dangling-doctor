@@ -1,4 +1,4 @@
-# Builder pod for developing kubectl-dangling inside the minikube VM, so the Go
+# Builder pod for developing dangling-doctor inside the minikube VM, so the Go
 # toolchain and all module downloads stay off the host. Local development only.
 apiVersion: v1
 kind: Namespace

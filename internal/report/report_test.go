@@ -8,8 +8,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/selector"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/selector"
 )
 
 func sample() []model.Finding {
@@ -144,7 +144,7 @@ func TestSARIF(t *testing.T) {
 		t.Fatalf("version %q, %d runs", log.Version, len(log.Runs))
 	}
 	run := log.Runs[0]
-	if run.Tool.Driver.Name != "kubectl-dangling" || run.Tool.Driver.Version != "1.2.3" {
+	if run.Tool.Driver.Name != "dangling-doctor" || run.Tool.Driver.Version != "1.2.3" {
 		t.Errorf("driver = %+v", run.Tool.Driver)
 	}
 	var ruleIDs []string

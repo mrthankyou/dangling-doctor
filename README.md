@@ -1,9 +1,9 @@
-# kubectl-dangling
+# dangling-doctor
 
 Find Kubernetes label selectors and name references that point to nothing, or that will point to nothing after your next upgrade.
 
 ```
-$ kubectl dangling --current-version 1.23 --target-version 1.24
+$ kubectl dangling-doctor --current-version 1.23 --target-version 1.24
 SEVERITY  KIND/NAMESPACE/NAME                     FIELD PATH                                                  REFERENCE                                  REASON
 BROKEN    BGPPeer/dangling-demo-route-reflectors  spec.peerSelector                                           Node: has(node-role.kubernetes.io/master)  matches 1 node today but none after upgrading to 1.24: label node-role.kubernetes.io/master is removed in Kubernetes 1.24, use node-role.kubernetes.io/control-plane [upgrade-label-removed]
 BROKEN    Deployment/dangling-demo/shop           spec.template.spec.containers[0].envFrom[0].secretRef.name  Secret/shop-db-credentials                 Secret "shop-db-credentials" not found in namespace dangling-demo [secret-ref]
@@ -19,7 +19,7 @@ On 14 March 2023, Reddit was down for hours after upgrading Kubernetes from 1.23
 
 Every object involved was valid YAML with a valid schema, so linters, schema checks and admission control all passed. The problem wasn't in any one object. It was a *reference* between objects that no longer resolved.
 
-kubectl-dangling checks exactly that. It finds every selector and name reference, resolves it against the cluster (or your manifests), and reports the ones that resolve to nothing. With `--target-version` it also simulates the label changes of an upgrade.
+dangling-doctor checks exactly that. It finds every selector and name reference, resolves it against the cluster (or your manifests), and reports the ones that resolve to nothing. With `--target-version` it also simulates the label changes of an upgrade.
 
 ## What it checks
 
@@ -39,7 +39,7 @@ kubectl-dangling checks exactly that. It finds every selector and name reference
 | `cilium-*` | CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy, CiliumNodeConfig | Pods, Nodes |
 | `upgrade-label-removed`, `upgrade-label-deprecated` | any node selector, with `--target-version` | Nodes after the upgrade |
 
-`kubectl dangling rules list` prints them all. The Calico and Cilium checks are plain YAML rule files ([rules/](rules/README.md)); add your own CRDs without recompiling.
+`kubectl dangling-doctor rules list` prints them all. The Calico and Cilium checks are plain YAML rule files ([rules/](rules/README.md)); add your own CRDs without recompiling.
 
 **Severities**
 - **BROKEN** – resolves to nothing. Exit code 1.
@@ -52,30 +52,30 @@ kubectl-dangling checks exactly that. It finds every selector and name reference
 
 ```sh
 # Check the cluster in your current kubeconfig context (read-only).
-kubectl dangling
+kubectl dangling-doctor
 
 # Only report on one namespace (references are still resolved cluster-wide).
-kubectl dangling -n shop
+kubectl dangling-doctor -n shop
 
 # Will anything break when we upgrade? (current version comes from the cluster)
-kubectl dangling --target-version 1.24
+kubectl dangling-doctor --target-version 1.24
 
 # Rendered Helm chart, no cluster needed.
-helm template ./chart -n shop | kubectl dangling -f - -n shop
+helm template ./chart -n shop | kubectl dangling-doctor -f - -n shop
 
 # Manifests checked against a saved cluster snapshot (the CI setup).
-kubectl dangling snapshot > snap.json
-kubectl dangling -f deploy/ --snapshot snap.json --target-version 1.31
+kubectl dangling-doctor snapshot > snap.json
+kubectl dangling-doctor -f deploy/ --snapshot snap.json --target-version 1.31
 ```
 
-Install: download a release archive and put `kubectl-dangling` on your `PATH`, or `kubectl krew install dangling` once the plugin is in krew-index. kubectl finds it as `kubectl dangling`; it also runs on its own as `kubectl-dangling`.
+Install: download a release archive and put `kubectl-dangling_doctor` on your `PATH`, or `kubectl krew install dangling-doctor` once the plugin is in krew-index. kubectl finds it as `kubectl dangling-doctor`; it also runs on its own as `kubectl-dangling_doctor`.
 
 ### Flags
 
 | Flag | Meaning |
 |---|---|
 | `-f, --filename` | manifest file, directory (recursive) or `-` for stdin. Repeatable. Switches to offline mode |
-| `--snapshot` | resolve against a snapshot from `kubectl dangling snapshot` |
+| `--snapshot` | resolve against a snapshot from `kubectl dangling-doctor snapshot` |
 | `-n, --namespace` | live: only report on this namespace. Offline: namespace for manifests that have none |
 | `--target-version`, `--current-version` | simulate an upgrade; the current version defaults to the cluster's or the snapshot's |
 | `--assume-external Secret,ConfigMap` | kinds created outside the checked manifests; misses are not reported |
@@ -108,7 +108,7 @@ Some targets are made at runtime, and the manifests show it. A miss is then INFO
 
 None of this applies with `--snapshot` or live, where the cluster says what exists. With `--target-version` and no Nodes loaded, a selector that needs a removed label is still reported as BROKEN. That is how the Reddit configuration is caught in CI.
 
-When `-f` and `--snapshot` are combined, only the manifests are reported on; the snapshot is what they are resolved against. Take the snapshot with the same `--rules` you check with: references to a CRD kind the snapshot never listed are INFO, with a warning. If your read access is limited to one namespace, `kubectl dangling snapshot -n <namespace>` lists namespaced kinds there. A snapshot stores Secret and ConfigMap *names only*, but other objects in full (pod specs can contain literal environment values), so handle it like `kubectl get -o yaml` output.
+When `-f` and `--snapshot` are combined, only the manifests are reported on; the snapshot is what they are resolved against. Take the snapshot with the same `--rules` you check with: references to a CRD kind the snapshot never listed are INFO, with a warning. If your read access is limited to one namespace, `kubectl dangling-doctor snapshot -n <namespace>` lists namespaced kinds there. A snapshot stores Secret and ConfigMap *names only*, but other objects in full (pod specs can contain literal environment values), so handle it like `kubectl get -o yaml` output.
 
 ## CI usage
 
@@ -116,7 +116,7 @@ When `-f` and `--snapshot` are combined, only the manifests are reported on; the
 
 ```sh
 helm template my-release charts/my-app -n my-namespace > rendered.yaml
-kubectl-dangling -f deploy/ -f rendered.yaml -n my-namespace --assume-external Secret \
+kubectl-dangling_doctor -f deploy/ -f rendered.yaml -n my-namespace --assume-external Secret \
   --target-version 1.33 -o sarif > dangling.sarif
 ```
 
@@ -148,13 +148,13 @@ Suppressed findings are counted in the summary and shown with `--show-suppressed
 
 | | Selectors that match nothing | Missing name refs | CRD selectors (Calico, Cilium, yours) | Label removals across upgrades | Works offline in CI |
 |---|---|---|---|---|---|
-| **kubectl-dangling** | ✅ | ✅ | ✅ YAML rule files | ✅ `--target-version` | ✅ |
+| **dangling-doctor** | ✅ | ✅ | ✅ YAML rule files | ✅ `--target-version` | ✅ |
 | Popeye | some built-in resources | some | ❌ | ❌ | ❌ live only |
 | kubent / Pluto / kubepug | ❌ | ❌ | ❌ | deprecated **APIs** only, not labels | ✅ |
 | kube-linter / kubeconform | ❌ (per-object checks) | ❌ | ❌ | ❌ | ✅ |
 | Kyverno / Gatekeeper | with hand-written policies | with hand-written policies | with hand-written policies | ❌ | partly |
 
-The tools complement each other. kubent tells you which **APIs** disappear in an upgrade, and kubectl-dangling tells you which **references** stop resolving.
+The tools complement each other. kubent tells you which **APIs** disappear in an upgrade, and dangling-doctor tells you which **references** stop resolving.
 
 ## Limitations
 

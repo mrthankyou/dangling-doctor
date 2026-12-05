@@ -1,4 +1,4 @@
-# Testing kubectl-dangling by hand on minikube
+# Testing dangling-doctor by hand on minikube
 
 This guide takes about 10 minutes. You deploy a small app with four deliberate mistakes, watch the tool find them, replay Reddit's Pi Day upgrade, fix everything and get a clean run.
 
@@ -11,10 +11,10 @@ All commands run from the repository root.
 ```sh
 minikube start
 make vm-up                      # creates namespace dangling-dev with the builder pod (first time: ~1 min)
-hack/dev-vm.sh dangling version # builds and prints: kubectl-dangling dev
+hack/dev-vm.sh dangling version # builds and prints: dangling-doctor dev
 ```
 
-`hack/dev-vm.sh dangling <args>` copies the source into the pod, builds it, and runs `kubectl-dangling <args>` there. The exit code is passed through. When it is not 0, kubectl also prints `command terminated with exit code N` on stderr; that line comes from `kubectl exec`, not from the tool.
+`hack/dev-vm.sh dangling <args>` copies the source into the pod, builds it, and runs `kubectl-dangling_doctor <args>` there. The exit code is passed through. When it is not 0, kubectl also prints `command terminated with exit code N` on stderr; that line comes from `kubectl exec`, not from the tool.
 
 ## 1. A clean cluster is clean
 
@@ -160,16 +160,16 @@ Run as a service account that has only the shipped read-only ClusterRole:
 
 ```sh
 kubectl apply -f deploy/clusterrole.yaml
-kubectl -n kube-system create serviceaccount kubectl-dangling
-hack/dev-vm.sh dangling --as system:serviceaccount:kube-system:kubectl-dangling
+kubectl -n kube-system create serviceaccount dangling-doctor
+hack/dev-vm.sh dangling --as system:serviceaccount:kube-system:dangling-doctor
 ```
 
 Expected: the same findings as before and no `cannot list` warnings. Now take Secrets away and see the tool degrade gracefully instead of failing:
 
 ```sh
-kubectl get clusterrole kubectl-dangling-reader -o json \
+kubectl get clusterrole dangling-doctor-reader -o json \
   | jq '.rules[0].resources -= ["secrets"]' | kubectl apply -f -
-hack/dev-vm.sh dangling --as system:serviceaccount:kube-system:kubectl-dangling -n dangling-demo
+hack/dev-vm.sh dangling --as system:serviceaccount:kube-system:dangling-doctor -n dangling-demo
 ```
 
 Expected: a `cannot list secrets` warning. Any Secret references are reported as INFO "not checked" rather than BROKEN.
@@ -189,7 +189,7 @@ The integration test creates and removes its own namespaces, CRD, RBAC and a tem
 kubectl delete -f examples/demo/30-bgppeer.yaml -f examples/demo/00-namespace.yaml
 kubectl delete -f examples/demo/20-calico-bgppeer-crd.yaml
 kubectl delete -f deploy/clusterrole.yaml
-kubectl -n kube-system delete serviceaccount kubectl-dangling
+kubectl -n kube-system delete serviceaccount dangling-doctor
 make vm-down       # removes the builder pod, its module cache and its cluster-admin binding
 ```
 
@@ -198,8 +198,8 @@ make vm-down       # removes the builder pod, its module cache and its cluster-a
 This compiles the dependencies into a binary that then runs **on your host**. Skip it if you want third-party code to stay inside the VM.
 
 ```sh
-hack/dev-vm.sh run 'CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o bin/kubectl-dangling ./cmd/kubectl-dangling'
-hack/dev-vm.sh pull bin/kubectl-dangling
+hack/dev-vm.sh run 'CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o bin/kubectl-dangling_doctor ./cmd/kubectl-dangling_doctor'
+hack/dev-vm.sh pull bin/kubectl-dangling_doctor
 export PATH="$PWD/bin:$PATH"
-kubectl dangling --context minikube
+kubectl dangling-doctor --context minikube
 ```

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render public Helm charts and check each with kubectl-dangling, offline.
+# Render public Helm charts and check each with dangling-doctor, offline.
 # Runs inside the builder pod (make charts); needs network access there.
 #
 # Fails if a chart has a BROKEN finding that is not listed in KNOWN below.
@@ -123,7 +123,7 @@ while read -r name chart ns flags; do
     continue
   fi
   checked=$((checked + 1))
-  kubectl-dangling -f "$OUT/$name.yaml" -n "$ns" >"$OUT/$name.txt" 2>"$OUT/$name.warn"
+  kubectl-dangling_doctor -f "$OUT/$name.yaml" -n "$ns" >"$OUT/$name.txt" 2>"$OUT/$name.warn"
   code=$?
   if [ "$code" -ge 2 ]; then
     echo "ERROR $name: $(head -1 "$OUT/$name.warn")"

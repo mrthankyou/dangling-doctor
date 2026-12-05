@@ -26,13 +26,13 @@ lint:         ## golangci-lint, including the integration test
 	hack/dev-vm.sh run 'go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --build-tags integration ./...'
 
 charts:       ## render ~45 public Helm charts in the VM and check each; fails on unexpected BROKEN findings
-	hack/dev-vm.sh run 'CGO_ENABLED=0 go build -o /cache/bin/kubectl-dangling ./cmd/kubectl-dangling && bash hack/chart-corpus.sh'
+	hack/dev-vm.sh run 'CGO_ENABLED=0 go build -o /cache/bin/kubectl-dangling_doctor ./cmd/kubectl-dangling_doctor && bash hack/chart-corpus.sh'
 
-build:        ## build bin/kubectl-dangling for linux/arm64 inside the VM
-	hack/dev-vm.sh run 'mkdir -p bin && CGO_ENABLED=0 go build -trimpath -o bin/kubectl-dangling ./cmd/kubectl-dangling'
+build:        ## build bin/kubectl-dangling_doctor for linux/arm64 inside the VM
+	hack/dev-vm.sh run 'mkdir -p bin && CGO_ENABLED=0 go build -trimpath -o bin/kubectl-dangling_doctor ./cmd/kubectl-dangling_doctor'
 
 local-test:
 	go test -race ./...
 
 local-build:
-	go build -trimpath -o bin/kubectl-dangling ./cmd/kubectl-dangling
+	go build -trimpath -o bin/kubectl-dangling_doctor ./cmd/kubectl-dangling_doctor

@@ -10,13 +10,13 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
-	"github.com/mrthankyou/kubectl-dangling/internal/resolve"
-	"github.com/mrthankyou/kubectl-dangling/internal/rules"
-	"github.com/mrthankyou/kubectl-dangling/internal/testutil"
-	"github.com/mrthankyou/kubectl-dangling/internal/upgrade"
-	bundled "github.com/mrthankyou/kubectl-dangling/rules"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/resolve"
+	"github.com/mrthankyou/dangling-doctor/internal/rules"
+	"github.com/mrthankyou/dangling-doctor/internal/testutil"
+	"github.com/mrthankyou/dangling-doctor/internal/upgrade"
+	bundled "github.com/mrthankyou/dangling-doctor/rules"
 )
 
 func builtin(t *testing.T) []*rules.Rule {

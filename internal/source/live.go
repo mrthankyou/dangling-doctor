@@ -18,8 +18,8 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/mrthankyou/kubectl-dangling/internal/inventory"
-	"github.com/mrthankyou/kubectl-dangling/internal/model"
+	"github.com/mrthankyou/dangling-doctor/internal/inventory"
+	"github.com/mrthankyou/dangling-doctor/internal/model"
 )
 
 // Clients are the read-only API clients the live loader uses. Only LIST
@@ -49,7 +49,7 @@ func Connect(o ConnectOptions) (*Clients, error) {
 		return nil, fmt.Errorf("loading kubeconfig: %w", err)
 	}
 	cfg.QPS, cfg.Burst = 50, 100
-	cfg.UserAgent = "kubectl-dangling"
+	cfg.UserAgent = "dangling-doctor"
 	if o.As != "" {
 		cfg.Impersonate = rest.ImpersonationConfig{UserName: o.As}
 	}
