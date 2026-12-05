@@ -17,12 +17,22 @@ spec:
     Needs get/list on the resources it checks. A minimal ClusterRole is
     included in the release archive (deploy/clusterrole.yaml).
   platforms:
-{{- range $os := list "linux" "darwin" }}{{ range $arch := list "amd64" "arm64" }}
     - selector:
-        matchLabels: { os: {{ $os }}, arch: {{ $arch }} }
-      {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_{{ $os }}_{{ $arch }}.tar.gz" .TagName }}
+        matchLabels: { os: linux, arch: amd64 }
+      {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_linux_amd64.tar.gz" .TagName }}
       bin: kubectl-dangling_doctor
-{{- end }}{{ end }}
+    - selector:
+        matchLabels: { os: linux, arch: arm64 }
+      {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_linux_arm64.tar.gz" .TagName }}
+      bin: kubectl-dangling_doctor
+    - selector:
+        matchLabels: { os: darwin, arch: amd64 }
+      {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_darwin_amd64.tar.gz" .TagName }}
+      bin: kubectl-dangling_doctor
+    - selector:
+        matchLabels: { os: darwin, arch: arm64 }
+      {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_darwin_arm64.tar.gz" .TagName }}
+      bin: kubectl-dangling_doctor
     - selector:
         matchLabels: { os: windows, arch: amd64 }
       {{ addURIAndSha "https://github.com/mrthankyou/dangling-doctor/releases/download/{{ .TagName }}/dangling-doctor_windows_amd64.zip" .TagName }}
