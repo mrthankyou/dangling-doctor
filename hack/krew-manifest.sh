@@ -56,8 +56,7 @@ metadata:
       ## Install
 
       \`\`\`sh
-      kubectl krew index add dangling-doctor ${repo}.git
-      kubectl krew install dangling-doctor/dangling-doctor
+      kubectl krew install dangling-doctor
       \`\`\`
 
       ## Use

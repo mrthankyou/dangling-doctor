@@ -33,8 +33,7 @@ metadata:
       ## Install
 
       ```sh
-      kubectl krew index add dangling-doctor https://github.com/mrthankyou/dangling-doctor.git
-      kubectl krew install dangling-doctor/dangling-doctor
+      kubectl krew install dangling-doctor
       ```
 
       ## Use
