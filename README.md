@@ -70,15 +70,6 @@ kubectl dangling-doctor version
 
 Upgrade with `kubectl krew upgrade dangling-doctor` and remove with `kubectl krew uninstall dangling-doctor`.
 
-> **Until the plugin is accepted into [krew-index](https://github.com/kubernetes-sigs/krew-index/pull/6802)**, install it from this repository's own index instead:
->
-> ```sh
-> kubectl krew index add dangling-doctor https://github.com/mrthankyou/dangling-doctor.git
-> kubectl krew install dangling-doctor/dangling-doctor
-> ```
->
-> `kubectl krew upgrade` picks up new releases from this index too.
-
 ### From a release archive
 
 Download the archive for your platform from [Releases](https://github.com/mrthankyou/dangling-doctor/releases), extract it, and put `kubectl-dangling_doctor` on your `PATH`. kubectl finds it as `kubectl dangling-doctor`; it also runs on its own as `kubectl-dangling_doctor`.
